@@ -70,6 +70,7 @@ td.d{color:var(--sub)}td.d .we{color:var(--red)}td.h{font-weight:800}td.miss{col
 .field{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;padding:14px;font:inherit;font-size:17px;color:var(--ink);background:var(--card)}
 .times{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .times span{display:block;font-size:13px;color:var(--sub);margin-bottom:4px}
+.tp{display:flex;align-items:center;gap:4px}.tp select{padding:12px 6px;text-align:center}.tp b{font-size:18px}
 .now{font-size:13px;color:var(--sub);margin-top:8px}
 .opts{display:grid;gap:8px}
 .opt{border:2px solid transparent;background:var(--chip);border-radius:14px;padding:14px;font:inherit;font-size:16px;font-weight:600;color:var(--ink);text-align:left;cursor:pointer}
@@ -348,8 +349,20 @@ function renderFix(kind) {
   var picked = kind, opts = h('div', 'opts');
 
   // 맞는 시간 (다른 사람 이름 고른 경우엔 숨김)
-  var tb = h('div'), tIn = h('input', 'field'), tOut = h('input', 'field'), now = h('div', 'now');
-  tIn.type = 'time'; tOut.type = 'time';
+  // 폰 기본 시간 선택기는 오전/오후(12시간)로 떠서 8시를 20시로 잘못 고르는 일이 많음 → 24시간 '시·분' 선택으로
+  function timePick() {
+    var box = h('div', 'tp'), hs = h('select', 'field'), ms = h('select', 'field');
+    hs.appendChild(new Option('--', ''));
+    for (var i = 5; i <= 23; i++) {
+      var hh = ('0' + i).slice(-2);
+      hs.appendChild(new Option(hh + (i < 12 ? ' ☀️' : i < 18 ? ' 🌤️' : ' 🌙'), hh));
+    }
+    for (var j = 0; j < 60; j += 5) { var mm = ('0' + j).slice(-2); ms.appendChild(new Option(mm, mm)); }
+    box.appendChild(hs); box.appendChild(h('b', '', ':')); box.appendChild(ms);
+    Object.defineProperty(box, 'value', {get: function() { return hs.value ? hs.value + ':' + ms.value : ''; }});
+    return box;
+  }
+  var tb = h('div'), tIn = timePick(), tOut = timePick(), now = h('div', 'now');
   tb.appendChild(h('div', 'label', T('times')));
   var tg = h('div', 'times'), a1 = h('label'), a2 = h('label');
   a1.appendChild(h('span', '', T('tIn'))); a1.appendChild(tIn);
