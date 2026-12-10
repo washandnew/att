@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>식판 수량</title>
+<title>발주표</title>
 <style>
   :root { --ink:#1d2430; --sub:#6b7380; --line:#e7eaef; --bg:#f5f7fa; --main:#1f7a5a; --main-soft:#e8f4ee; --warn:#c2410c; --edit:#fff7e0; }
   * { box-sizing:border-box; margin:0; padding:0; }
@@ -45,21 +45,26 @@
   .toast.on { opacity:.95; }
   .msg { text-align:center; padding:60px 20px; color:var(--sub); font-size:15px; line-height:1.6; }
   .bar { height:3px; background:var(--main); width:0; position:fixed; top:0; left:0; z-index:10; transition:width .4s; }
+  .tabs { display:flex; gap:6px; margin-top:12px; background:var(--bg); border-radius:10px; padding:4px; }
+  .tabs button { flex:1; height:38px; padding:0; font-size:15px; font-weight:600; border-radius:8px; background:transparent; color:var(--sub); }
+  .tabs button.on { background:#fff; color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  footer.hide { display:none; }
   .test { background:#fef3c7; color:#92400e; font-size:12px; padding:6px 18px; text-align:center; }
 </style>
 </head>
 <body>
 <div class="bar" id="bar"></div>
 <div id="testbar"></div>
-<header id="head"><div class="name">식판 수량</div><div class="sub">불러오는 중…</div></header>
+<header id="head"><div class="name">발주표</div><div class="sub">불러오는 중…</div></header>
 <main id="list"></main>
-<footer><div class="in"><div class="hint" id="hint">사용 전날 오후 3시까지 바꿀 수 있어요.<br>금요일 배송분(토·일·월)은 금요일 3시까지.</div><button id="save" disabled>저장</button></div></footer>
+<footer id="foot"><div class="in"><div class="hint" id="hint">사용 전날 오후 3시까지 바꿀 수 있어요.<br>금요일 배송분(토·일·월)은 금요일 3시까지.</div><button id="save" disabled>저장</button></div></footer>
 <div class="toast" id="toast"></div>
 <script>
 // 서버 = 워시앤뉴 카톡 챗봇 웹앱(Apps Script). 화면은 지난번 받은 표를 먼저 보여 주고(기다림 없음) 뒤에서 새로 받아 바꾼다.
 var API = 'https://script.google.com/macros/s/AKfycbzRTpOPLvYssCz0lonoAjaWrVky5Mgn_f50TAaJoR6qrrfnCfkKzPK5fj2xqa7lILst/exec';
 var P = new URLSearchParams(location.search), T = P.get('t') || '', TEST = P.get('test') === '1';
-var W = '일월화수목금토', data = null, 저장중 = false;
+var W = '일월화수목금토', data = null, 저장중 = false, 지난 = false;
+function 캐시키() { return 'qty_' + T + (지난 ? '_prev' : ''); }
 var $ = function(id) { return document.getElementById(id); };
 function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
 function 요일(k) { return new Date(k + 'T00:00:00Z').getUTCDay(); }
@@ -68,29 +73,39 @@ function 수(v) { return Number(v).toLocaleString(); }
 function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(function() { e.classList.remove('on'); }, 2200); }
 function bar(p) { $('bar').style.width = p + '%'; if (p >= 100) setTimeout(function() { $('bar').style.width = '0'; }, 400); }
 
+// 한 번도 안 쓴 주말(0 또는 빈칸)은 숨겨서 표를 짧게
+function 안쓰는주말빼기(날) {
+  var 씀 = {}; 날.forEach(function(x) { if (x.값.some(function(v) { return v > 0; })) 씀[요일(x.키)] = 1; });
+  return 날.filter(function(x) { var w = 요일(x.키); return (w !== 0 && w !== 6) || 씀[w]; });
+}
 function 그리기(d) {
+  d.날 = 안쓰는주말빼기(d.날);
   data = d;
   var h = $('head'); h.innerHTML = '';
   h.appendChild(el('div', 'name', d.거래처));
-  var m = Number(d.오늘.slice(5, 7));
+  var m = Number((d.달 || d.오늘).slice(5, 7));
   h.appendChild(el('div', 'sub', m + '월 · 날짜는 식판을 쓰는 날(사용일)이에요'));
   var tot = el('div', 'total');
   d.품목.forEach(function(p, i) { var s = el('span', '', m + '월 ' + (d.품목.length > 1 ? p + ' ' : '합계 ')); s.appendChild(el('b', '', 수(d.합계[i]) + '개')); tot.appendChild(s); });
   h.appendChild(tot);
+  var tabs = el('div', 'tabs');
+  [['지난달', true], ['이번 달', false]].forEach(function(x) { var b = el('button', 지난 === x[1] ? 'on' : '', x[0]); b.onclick = function() { 달바꾸기(x[1]); }; tabs.appendChild(b); });
+  h.appendChild(tabs);
+  $('foot').classList.toggle('hide', 지난);
   $('hint').innerHTML = '사용 전날 오후 ' + (d.마감시 - 12) + '시까지 바꿀 수 있어요.<br>그 뒤엔 전화 ' + d.전화;
 
   var list = $('list'); list.innerHTML = '';
   // 지난 날은 이번 주 것만 보이고 나머지는 접음
   var 오늘 = d.오늘, 주시작 = 월요일(오늘), 카드 = null, 주키 = '';
-  var 지난것 = d.날.filter(function(x) { return x.키 < 주시작; });
+  var 지난것 = 지난 ? [] : d.날.filter(function(x) { return x.키 < 주시작; });
   if (지난것.length) {
     var more = el('div', 'week', '▸ ' + md(지난것[0].키) + '~' + md(지난것[지난것.length - 1].키) + ' 지난 날짜 보기');
     more.style.cursor = 'pointer';
     more.onclick = function() { more.remove(); 그리기목록(지난것, list.firstChild); };
     list.appendChild(more);
   }
-  그리기목록(d.날.filter(function(x) { return x.키 >= 주시작; }), null);
-  if (!d.날.some(function(x) { return !x.잠김; })) list.appendChild(el('div', 'msg', '지금 바꿀 수 있는 날짜가 없어요.'));
+  그리기목록(지난 ? d.날 : d.날.filter(function(x) { return x.키 >= 주시작; }), null);
+  if (!지난 && !d.날.some(function(x) { return !x.잠김; })) list.appendChild(el('div', 'msg', '지금 바꿀 수 있는 날짜가 없어요.'));
   상태();
 }
 function 월요일(k) { var t = new Date(k + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); }
@@ -102,7 +117,7 @@ function 그리기목록(날들, 앞) {
     if (mk !== 주키) {
       주키 = mk;
       var 이번주 = mk === 월요일(오늘), 다음주 = mk === 월요일(날더(오늘, 7));
-      묶음.appendChild(el('div', 'week', 이번주 ? '이번 주' : 다음주 ? '다음 주' : md(mk) + ' 주'));
+      묶음.appendChild(el('div', 'week', 이번주 ? '이번 주' : 다음주 ? '다음 주' : md(x.키) + ' 주'));
       카드 = el('div', 'card'); 묶음.appendChild(카드);
     }
     var w = 요일(x.키), row = el('div', 'row' + (x.잠김 ? ' locked' : '') + (x.키 === 오늘 ? ' today' : ''));
@@ -135,17 +150,24 @@ function 그리기목록(날들, 앞) {
   });
   if (앞) list.insertBefore(묶음, 앞); else list.appendChild(묶음);
 }
+function 달바꾸기(p) {
+  if (p === 지난) return;
+  if (바뀐것().length && !confirm('저장하지 않은 수량이 있어요. 그냥 넘어갈까요?')) return;
+  지난 = p; 열기();
+}
 function 날더(k, n) { var t = new Date(k + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
 function 바뀐것() { return [].slice.call(document.querySelectorAll('input.changed')).filter(function(i) { return i.value !== ''; }); }
 function 상태() { var n = 바뀐것().length; $('save').disabled = !n || 저장중; $('save').textContent = 저장중 ? '저장 중…' : n ? '저장 (' + n + ')' : '저장'; }
 
 function 불러오기(조용히) {
   bar(30);
-  return fetch(API + '?t=' + encodeURIComponent(T)).then(function(r) { return r.json(); }).then(function(d) {
+  var 요청한달 = 지난;
+  return fetch(API + '?t=' + encodeURIComponent(T) + (지난 ? '&m=prev' : '')).then(function(r) { return r.json(); }).then(function(d) {
     bar(100);
+    if (요청한달 !== 지난) return;  // 그 사이 다른 달을 눌렀으면 버림
     if (!d.ok) { $('list').innerHTML = ''; $('list').appendChild(el('div', 'msg', d.오류 || '불러오지 못했어요.')); return; }
     if (바뀐것().length && 조용히) return;  // 입력 중이면 덮어쓰지 않음
-    localStorage.setItem('qty_' + T, JSON.stringify(d));
+    localStorage.setItem(캐시키(), JSON.stringify(d));
     그리기(d);
   }).catch(function() { bar(100); if (!data) $('list').innerHTML = '<div class="msg">인터넷 연결을 확인해 주세요.</div>'; });
 }
@@ -170,9 +192,11 @@ $('save').onclick = function() {
 
 if (TEST) $('testbar').innerHTML = '<div class="test">시험 화면 — 저장해도 실제 수량표는 바뀌지 않아요</div>';
 if (!T) { $('list').innerHTML = '<div class="msg">링크가 올바르지 않아요.<br>받으신 링크로 다시 열어 주세요.</div>'; }
-else {
-  var 저장본 = localStorage.getItem('qty_' + T);
-  if (저장본) try { 그리기(JSON.parse(저장본)); } catch (e) {}
+else 열기();
+function 열기() {
+  var 저장본 = localStorage.getItem(캐시키());
+  if (저장본) try { 그리기(JSON.parse(저장본)); } catch (e) { 저장본 = null; }
+  else if (data) { $('list').innerHTML = ''; $('list').appendChild(el('div', 'msg', '불러오는 중…')); [].forEach.call(document.querySelectorAll('.tabs button'), function(b, i) { b.classList.toggle('on', (i === 0) === 지난); }); $('foot').classList.toggle('hide', 지난); }
   불러오기(!!저장본);
 }
 </script>
