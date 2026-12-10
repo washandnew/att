@@ -218,6 +218,22 @@ const params = new URLSearchParams(location.search);
 let code = (params.get('code') || '').trim();
 const TEST = params.get('test') === '1';
 let info = null;
+// 조회 전용: 5초 안에 답이 없으면 새로 요청(최대 4번), 먼저 온 답을 씀. 25초가 지나면 실패
+function getJSON(url, onSlow) {
+  return new Promise((ok, no) => {
+    let n = 0, done = false, timer = null;
+    const end = (f, v) => { if (done) return; done = true; clearTimeout(timer); clearTimeout(limit); f(v); };
+    const limit = setTimeout(() => end(no, new Error('timeout')), 25000);
+    const go = () => {
+      if (done || n >= 4) return;
+      n++; if (n > 1 && onSlow) onSlow();
+      clearTimeout(timer); timer = setTimeout(go, 5000);
+      fetch(url, { cache: 'no-store' }).then(r => r.json()).then(d => end(ok, d))
+        .catch(() => { if (!done && n < 4) { clearTimeout(timer); timer = setTimeout(go, 1000); } });
+    };
+    go();
+  });
+}
 
 // ---------- 서명 패드 ----------
 function makePad(canvas, hint) {
@@ -288,8 +304,12 @@ function showBad(msg) { $('loading').hidden = true; $('bad').hidden = false; $('
 
 if (TEST) fill({ ok: true, org: '시험어린이집', price: Number(params.get('price') || 9900), classes: ['햇살반', '새싹반', '꽃잎반'] });
 else if (!code) { $('loading').hidden = true; $('pinBox').hidden = false; $('pin').focus(); }
-else fetch(API + '?apply=' + encodeURIComponent(code)).then(r => r.json()).then(d => d.ok ? fill(d) : showBad(d.error || '기관 정보를 찾을 수 없어요. QR코드를 다시 찍어 주세요.'))
-  .catch(() => showBad('인터넷 연결을 확인하고 다시 열어 주세요.'));
+else getJSON(API + '?apply=' + encodeURIComponent(code), () => { $('loading').textContent = '조금 늦어지고 있어요. 다시 불러오는 중…'; }).then(d => d.ok ? fill(d) : showBad(d.error || '기관 정보를 찾을 수 없어요. QR코드를 다시 찍어 주세요.'))
+  .catch(() => {
+    showBad('기관 정보를 불러오지 못했어요.');
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'primary'; b.style.marginTop = '18px';
+    b.textContent = '다시 불러오기'; b.onclick = () => location.reload(); $('bad').appendChild(b);
+  });
 
 // ---------- 원 번호 (QR 없이 카톡 채널로 들어온 경우) ----------
 // 이 기기에서 5번 틀리면 10분 동안 막음. 서버도 전체 실패 횟수로 따로 막음.
@@ -310,11 +330,12 @@ $('pinBox').addEventListener('submit', async e => {
   if (p.length !== 4) { $('pinErr').textContent = '4자리 숫자를 입력해 주세요.'; return; }
   $('pinGo').disabled = true; $('pinErr').textContent = '';
   try {
-    const d = await (await fetch(API + '?pin=' + p)).json();
+    $('pinGo').textContent = '확인하는 중…';
+    const d = await getJSON(API + '?pin=' + p);
     if (!d.ok) { if (!d.locked) pinLock('fail'); $('pinErr').textContent = d.error || '원 번호가 맞지 않아요.'; }
     else { pinLock('ok'); code = d.code; $('pinBox').hidden = true; fill(d); }
   } catch (err) { $('pinErr').textContent = '인터넷 연결을 확인하고 다시 눌러 주세요.'; }
-  $('pinGo').disabled = false;
+  $('pinGo').disabled = false; $('pinGo').textContent = '확인';
 });
 
 // ---------- 입력 확인 ----------
