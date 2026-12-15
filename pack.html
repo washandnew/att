@@ -190,6 +190,10 @@ async function load() {
         if (m && !expired) c.pack = (c.kids || 0) + Number(m[1]);
         if (c.pack != null && c.pack === c.kids) c.pack = null;
       });
+      // 화면 숫자 = 포장 수량(원아수 + 따로 정한 수량), 예외분은 아래에 'N개 포함'으로
+      o.classes.forEach(c => { c.extra = c.pack != null ? c.pack - (c.kids || 0) : 0; c.show = c.pack != null ? c.pack : c.kids; });
+      o.extra = o.classes.reduce((a, c) => a + c.extra, 0);
+      o.kids = o.classes.reduce((a, c) => a + (c.show || 0), 0);
       o.exc = o.classes.filter(c => c.pack != null).length;
       o.changed = o.classes.some(c => c.changed);
     });
@@ -201,6 +205,8 @@ async function load() {
   }
 }
 
+function sgn(n) { return n > 0 ? '+' + n : String(n); }
+
 function showList() {
   current = null;
   const q = document.getElementById('q').value.trim();
@@ -210,7 +216,7 @@ function showList() {
     ? '<div class="list">' + list.map(o =>
         '<div class="org' + (o.changed ? ' changed' : '') + '" data-org="' + esc(o.name) + '"><span>' + esc(o.name) +
         (todayOrgs.has(o.name) ? '<span class="badge nt">전달</span>' : '') +
-        (o.changed ? '<span class="badge">변경</span>' : '') + (o.exc ? '<span class="badge ex">예외</span>' : '') + '</span><small>원아 ' + o.kids + ' · 교사 ' + o.teacher + '</small></div>').join('') + '</div>'
+        (o.changed ? '<span class="badge">변경</span>' : '') + (o.exc ? '<span class="badge ex">예외</span>' : '') + '</span><small>원아 ' + o.kids + (o.extra ? ' (예외 ' + sgn(o.extra) + '개 포함)' : '') + ' · 교사 ' + o.teacher + '</small></div>').join('') + '</div>'
     : '<div class="msg">검색 결과가 없어요.</div>');
   document.querySelectorAll('.org').forEach(el => el.onclick = () => {
     listScroll = window.scrollY;
@@ -226,11 +232,11 @@ function showOrg(name) {
   let h = '<button class="back" id="back">← 기관 목록</button>';
   h += '<div class="title">' + esc(o.name) + '</div>';
   h += noticeHTML(o.name);
-  h += '<div class="sum two"><div><b>' + o.kids + '</b><span>원아수</span></div><div><b>' + o.teacher + '</b><span>교사용식판</span></div></div>';
+  h += '<div class="sum two"><div><b>' + o.kids + '</b><span>원아수' + (o.extra ? '<br>예외 ' + sgn(o.extra) + '개 포함' : '') + '</span></div><div><b>' + o.teacher + '</b><span>교사용식판</span></div></div>';
   o.classes.forEach(c => {
     h += '<div class="cls' + (c.changed ? ' changed' : '') + '"><div class="name">' + esc(c.cls || '(반 구분 없음)') + (c.pack != null ? '<span class="badge ex">예외</span>' : '') + '</div>';
-    h += '<div class="nums two"><div><span>원아수</span><b>' + (c.kids ?? '-') + '</b></div><div><span>교사용</span><b>' + (c.teacher ?? '-') + '</b></div></div>';
-    if (c.pack != null) h += '<div class="exc">⚠️ 따로 정한 수량: 원아수 ' + (c.kids || 0) + ' ' + ((c.pack - (c.kids || 0)) >= 0 ? '+' : '') + (c.pack - (c.kids || 0)) + ' → 포장 <b>' + c.pack + '</b>개' + (c.until ? ' <small>(' + c.until + ')</small>' : '') + '</div>';
+    h += '<div class="nums two"><div><span>원아수</span><b>' + (c.show ?? '-') + '</b></div><div><span>교사용</span><b>' + (c.teacher ?? '-') + '</b></div></div>';
+    if (c.pack != null) h += '<div class="exc">예외수량 <b>' + sgn(c.extra) + '</b>개 포함 <small>(등록 원아 ' + (c.kids || 0) + '명' + (c.until ? ' · ' + c.until : '') + ')</small></div>';
     if (c.changed) h += '<div class="chg">원아수 변경: ' + (c.prev ?? '?') + ' → ' + (c.kids ?? '?') + ' (' + esc(c.changedAt) + ')</div>';
     if (c.memo) h += '<div class="note">메모: ' + esc(c.memo) + (c.memoDate ? ' <small>(' + esc(c.memoDate) + ')</small>' : '') + '</div>';
     h += '</div>';
