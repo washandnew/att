@@ -49,6 +49,13 @@
   .tabs button { flex:1; height:38px; padding:0; font-size:15px; font-weight:600; border-radius:8px; background:transparent; color:var(--sub); }
   .tabs button.on { background:#fff; color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.08); }
   footer.hide { display:none; }
+  .switch { margin-top:8px; font-size:12px; color:var(--sub); text-decoration:underline; cursor:pointer; display:inline-block; }
+  .codebox { background:#fff; border-radius:16px; padding:28px 22px; margin-top:24px; text-align:center; box-shadow:0 1px 2px rgba(0,0,0,.04); }
+  .codebox .ct { font-size:19px; font-weight:700; }
+  .codebox .cs { font-size:13px; color:var(--sub); margin-top:8px; line-height:1.5; }
+  .codebox input.code { width:180px; height:60px; font-size:32px; letter-spacing:10px; text-align:center; padding:0; margin:22px auto 12px; display:block; }
+  .codebox button { width:180px; }
+  .codebox .cerr { color:var(--warn); font-size:14px; min-height:20px; margin-top:12px; }
   .test { background:#fef3c7; color:#92400e; font-size:12px; padding:6px 18px; text-align:center; }
 </style>
 </head>
@@ -62,7 +69,9 @@
 <script>
 // 서버 = 워시앤뉴 카톡 챗봇 웹앱(Apps Script). 화면은 지난번 받은 표를 먼저 보여 주고(기다림 없음) 뒤에서 새로 받아 바꾼다.
 var API = 'https://script.google.com/macros/s/AKfycbzRTpOPLvYssCz0lonoAjaWrVky5Mgn_f50TAaJoR6qrrfnCfkKzPK5fj2xqa7lILst/exec';
-var P = new URLSearchParams(location.search), T = P.get('t') || '', TEST = P.get('test') === '1';
+// 거래처 구분: 링크의 ?t=토큰, 없으면 이 폰에 저장된 토큰, 그것도 없으면 4자리 코드 입력(채팅방 메뉴 링크는 모두 같은 주소)
+var P = new URLSearchParams(location.search), T = P.get('t') || localStorage.getItem('qty_t') || '', TEST = P.get('test') === '1';
+if (P.get('t')) localStorage.setItem('qty_t', P.get('t'));
 var W = '일월화수목금토', data = null, 저장중 = false, 지난 = false;
 function 캐시키() { return 'qty_' + T + (지난 ? '_prev' : ''); }
 var $ = function(id) { return document.getElementById(id); };
@@ -91,6 +100,7 @@ function 그리기(d) {
   var tabs = el('div', 'tabs');
   [['지난달', true], ['이번 달', false]].forEach(function(x) { var b = el('button', 지난 === x[1] ? 'on' : '', x[0]); b.onclick = function() { 달바꾸기(x[1]); }; tabs.appendChild(b); });
   h.appendChild(tabs);
+  var sw = el('div', 'switch', '다른 거래처 코드로 열기'); sw.onclick = 코드다시; h.appendChild(sw);
   $('foot').classList.toggle('hide', 지난);
   $('hint').innerHTML = '사용 전날 오후 ' + (d.마감시 - 12) + '시까지 바꿀 수 있어요.<br>그 뒤엔 전화 ' + d.전화;
 
@@ -165,7 +175,10 @@ function 불러오기(조용히) {
   return fetch(API + '?t=' + encodeURIComponent(T) + (지난 ? '&m=prev' : '')).then(function(r) { return r.json(); }).then(function(d) {
     bar(100);
     if (요청한달 !== 지난) return;  // 그 사이 다른 달을 눌렀으면 버림
-    if (!d.ok) { $('list').innerHTML = ''; $('list').appendChild(el('div', 'msg', d.오류 || '불러오지 못했어요.')); return; }
+    if (!d.ok) {
+      if (!P.get('t') && /링크/.test(d.오류 || '')) { 코드다시(); return; }  // 저장된 토큰이 안 맞으면(거래처 이름 변경 등) 코드 다시 받기
+      $('list').innerHTML = ''; $('list').appendChild(el('div', 'msg', d.오류 || '불러오지 못했어요.')); return;
+    }
     if (바뀐것().length && 조용히) return;  // 입력 중이면 덮어쓰지 않음
     localStorage.setItem(캐시키(), JSON.stringify(d));
     그리기(d);
@@ -191,8 +204,47 @@ $('save').onclick = function() {
 };
 
 if (TEST) $('testbar').innerHTML = '<div class="test">시험 화면 — 저장해도 실제 수량표는 바뀌지 않아요</div>';
-if (!T) { $('list').innerHTML = '<div class="msg">링크가 올바르지 않아요.<br>받으신 링크로 다시 열어 주세요.</div>'; }
+if (!T) 코드화면();
 else 열기();
+
+// ---- 4자리 거래처 코드 입력 (처음 한 번, 폰에 기억) ----
+function 코드다시() {
+  if (바뀐것().length && !confirm('저장하지 않은 수량이 있어요. 그냥 넘어갈까요?')) return;
+  localStorage.removeItem('qty_t'); T = ''; data = null; 코드화면();
+}
+function 코드화면(오류) {
+  $('foot').classList.add('hide');
+  $('head').innerHTML = '<div class="name">워시앤뉴 발주표</div><div class="sub">수량 확인·입력</div>';
+  var list = $('list'); list.innerHTML = '';
+  var box = el('div', 'codebox');
+  box.appendChild(el('div', 'ct', '거래처 코드 4자리를 넣어 주세요'));
+  box.appendChild(el('div', 'cs', '워시앤뉴에서 받은 코드예요. 처음 한 번만 넣으면 다음부터 바로 열려요.'));
+  var inp = el('input', 'code'); inp.type = 'text'; inp.inputMode = 'numeric'; inp.pattern = '[0-9]*'; inp.maxLength = 4; inp.autocomplete = 'off'; inp.placeholder = '0000';
+  var btn = el('button', '', '열기'); btn.disabled = true;
+  var err = el('div', 'cerr', 오류 || '');
+  inp.oninput = function() { this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4); btn.disabled = this.value.length !== 4; err.textContent = ''; };
+  inp.onkeydown = function(ev) { if (ev.key === 'Enter' && !btn.disabled) btn.onclick(); };
+  btn.onclick = function() {
+    var lock = Number(localStorage.getItem('qty_lock') || 0);
+    if (lock > Date.now()) { err.textContent = '여러 번 틀려서 잠시 잠겼어요. ' + Math.ceil((lock - Date.now()) / 60000) + '분 뒤에 다시 해 주세요.'; return; }
+    btn.disabled = true; btn.textContent = '확인 중…'; bar(40);
+    fetch(API + '?code=' + inp.value).then(function(r) { return r.json(); }).then(function(d) {
+      bar(100);
+      if (d.ok) {
+        localStorage.setItem('qty_t', d.t); localStorage.removeItem('qty_fail'); T = d.t;
+        $('list').innerHTML = ''; 열기(); return;
+      }
+      var n = Number(localStorage.getItem('qty_fail') || 0) + 1;
+      if (n >= 5) { localStorage.setItem('qty_lock', String(Date.now() + 600000)); n = 0; }
+      localStorage.setItem('qty_fail', String(n));
+      err.textContent = d.오류 || '코드가 맞지 않아요.'; btn.textContent = '열기'; btn.disabled = false; inp.select();
+    }).catch(function() { bar(100); err.textContent = '인터넷 연결을 확인해 주세요.'; btn.textContent = '열기'; btn.disabled = false; });
+  };
+  box.appendChild(inp); box.appendChild(btn); box.appendChild(err);
+  box.appendChild(el('div', 'cs', '코드를 모르시면 채팅으로 문의해 주세요.'));
+  list.appendChild(box);
+  setTimeout(function() { inp.focus(); }, 50);
+}
 function 열기() {
   var 저장본 = localStorage.getItem(캐시키());
   if (저장본) try { 그리기(JSON.parse(저장본)); } catch (e) { 저장본 = null; }
