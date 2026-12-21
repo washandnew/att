@@ -34,7 +34,7 @@
   .row.holiday { background:#fffafa; }
   .row.locked .day, .row.locked .day .w { color:#a3abb6; }
   .q { display:flex; gap:6px; align-items:center; }
-  .q .lbl { font-size:11px; color:var(--sub); text-align:right; width:30px; }
+  .q .lbl { font-size:11px; color:var(--sub); text-align:right; width:44px; white-space:nowrap; }
   input { width:96px; height:46px; font-size:20px; font-weight:700; text-align:right; padding:0 12px; border:1.5px solid #dfe4ea; border-radius:12px; background:#fafbfc; color:var(--ink); font-family:inherit; transition:border-color .15s, background .15s; }
   input:focus { outline:none; border-color:var(--main); background:#fff; box-shadow:0 0 0 3px rgba(20,134,107,.12); }
   input.changed { background:var(--edit); border-color:#f0b429; }
@@ -157,7 +157,7 @@ function 그리기목록(날들, 앞) {
     var qs = el('div', ''); qs.style.display = 'flex'; qs.style.flexDirection = 'column'; qs.style.gap = '6px';
     data.품목.forEach(function(p, i) {
       var q = el('div', 'q'), v = x.값[i];
-      if (data.품목.length > 1) q.appendChild(el('span', 'lbl', p.replace(/멜라민|세트/g, '').slice(0, 3)));
+      if (data.품목.length > 1) q.appendChild(el('span', 'lbl', /유아/.test(p) ? '유아식판' : p.replace(/멜라민|세트/g, '').slice(0, 4)));
       if (x.잠김) {
         q.appendChild(el('div', 'val' + (v === 0 ? ' off' : ''), v === '' || v == null ? '-' : v === 0 ? '휴무' : 수(v)));
       } else {
