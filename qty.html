@@ -118,7 +118,7 @@ function 그리기(d) {
   h.appendChild(tabs);
   var sw = el('div', 'switch', '다른 거래처 코드로 열기'); sw.onclick = 코드다시; h.appendChild(sw);
   $('foot').classList.toggle('hide', 지난);
-  $('hint').innerHTML = '사용 전날 오후 ' + (d.마감시 - 12) + '시까지 바꿀 수 있어요. 수거만 원하시면 0으로 입력해 주세요.<br>그 뒤엔 전화 ' + d.전화;
+  $('hint').innerHTML = (d.마감시 === 0 ? '배송 전날 밤 12시까지' : '사용 전날 ' + (d.마감시 === 12 ? '낮 12시' : d.마감시 > 12 ? '오후 ' + (d.마감시 - 12) + '시' : '오전 ' + d.마감시 + '시') + '까지') + ' 바꿀 수 있어요. 수거만 원하시면 0으로 입력해 주세요.<br>그 뒤엔 전화 ' + d.전화;
 
   var list = $('list'); list.innerHTML = '';
   // 지난 날은 이번 주 것만 보이고 나머지는 접음
