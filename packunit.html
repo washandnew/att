@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>포장 화면</title>
+<style>
+/* 포장대 태블릿용 — 포장 단위(기관·반) 한 화면씩 품목(SKU)별 수량을 크게 보여 줌.
+   수량 = 포장팀 시트 '반별원아수'(원아·교사·예외) × '품목구성' 탭 규칙(원아 / 원아+교사 / 교사 / 원아×2 / 숫자).
+   완료 체크는 이 기기에만(날짜 바뀌면 초기화). 박스 라벨엔 기관·반만, 수량은 이 화면에서 봄. */
+  :root { --navy:#0F2742; --blue:#1565C0; --pale:#eef4fb; --line:#d9e2ec; --gray:#5f6b7a; --red:#c62828; --redbg:#ffebee; --ok:#2e7d32; --bg:#f3f6f9; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Noto Sans KR","Malgun Gothic",sans-serif; background:var(--bg); color:#1d2731; -webkit-tap-highlight-color:transparent; }
+  header { background:var(--navy); color:#fff; padding:10px 16px; position:sticky; top:0; z-index:5; }
+  .top { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:21px; }
+  .date { font-size:15px; opacity:.85; }
+  .prog { margin-left:auto; font-size:16px; font-weight:700; }
+  .hbtn { border:0; border-radius:10px; background:rgba(255,255,255,.15); color:#fff; font-size:16px; padding:10px 14px; }
+  .tabs { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  .tabs button { border:0; border-radius:999px; padding:9px 16px; font-size:16px; font-weight:700; background:rgba(255,255,255,.15); color:#fff; }
+  .tabs button.on { background:#fff; color:var(--navy); }
+  main { padding:14px 16px 60px; max-width:1200px; margin:0 auto; }
+  .msg { text-align:center; color:var(--gray); padding:40px 0; font-size:17px; }
+  .notice { background:#fff3e0; border:2px solid #ef6c00; border-radius:12px; padding:12px 14px; margin-bottom:14px; }
+  .notice h2 { margin:0 0 6px; font-size:18px; color:#e65100; }
+  .notice li { font-size:17px; padding:3px 0; }
+  /* 목록 */
+  .course { margin:18px 0 8px; font-size:18px; font-weight:800; color:var(--navy); }
+  .course small { font-size:14px; font-weight:600; color:var(--gray); margin-left:6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:12px; }
+  .org { background:#fff; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .org.alldone { opacity:.5; }
+  .org h3 { margin:0; padding:11px 14px; font-size:18px; background:var(--pale); display:flex; align-items:center; gap:8px; }
+  .no { display:inline-block; min-width:26px; height:26px; line-height:26px; text-align:center; border-radius:50%; background:var(--navy); color:#fff; font-size:14px; }
+  .row { padding:10px 14px; border-top:1px solid var(--line); cursor:pointer; }
+  .row .nm { font-size:17px; font-weight:700; }
+  .row .chips { margin-top:4px; display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { font-size:14px; background:#f1f4f8; border-radius:6px; padding:2px 7px; }
+  .chip b { color:var(--blue); }
+  .row.done { background:#f4f4f4; }
+  .row.done .nm { color:#9aa3ad; text-decoration:line-through; }
+  .row.done .nm::before { content:"✓ "; color:var(--ok); }
+  .badge { display:inline-block; border-radius:6px; font-size:12px; padding:2px 6px; margin-left:6px; color:#fff; vertical-align:middle; font-weight:700; }
+  .b-chg { background:var(--red); } .b-ex { background:#6a1b9a; } .b-cfg { background:#ef6c00; }
+  /* 포장 단위 화면 */
+  .unit { background:#fff; border-radius:18px; border:1px solid var(--line); padding:22px 24px; min-height:calc(100vh - 150px); display:flex; flex-direction:column; }
+  .unit .where { font-size:17px; color:var(--gray); font-weight:700; }
+  .unit .org-nm { font-size:40px; font-weight:800; margin-top:4px; line-height:1.2; }
+  .unit .cls-nm { font-size:34px; font-weight:800; color:var(--blue); margin-top:2px; }
+  .unit .who { font-size:17px; color:var(--gray); margin-top:6px; }
+  .unit .memo { margin-top:10px; font-size:18px; background:#fff8e1; border-radius:8px; padding:8px 12px; }
+  .unit .warn { margin-top:10px; font-size:17px; background:#fff3e0; color:#bf360c; border-radius:8px; padding:8px 12px; font-weight:700; }
+  .skus { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:14px; margin:22px 0; }
+  .sku { border:3px solid var(--line); border-radius:16px; padding:16px 10px; text-align:center; cursor:pointer; user-select:none; }
+  .sku .k { font-size:24px; font-weight:800; }
+  .sku .v { font-size:72px; font-weight:900; color:var(--navy); line-height:1.05; }
+  .sku .r { font-size:14px; color:var(--gray); }
+  .sku.ck { border-color:var(--ok); background:#e8f5e9; }
+  .sku.ck .v { color:var(--ok); }
+  .sku.ck .k::after { content:" ✓"; color:var(--ok); }
+  .nav { margin-top:auto; display:grid; grid-template-columns:1fr 2fr 1fr; gap:12px; }
+  .nav button { border:0; border-radius:14px; font-size:22px; font-weight:800; padding:22px 10px; }
+  .nav .prev, .nav .next { background:#e3e9f0; color:var(--navy); }
+  .nav .done { background:var(--ok); color:#fff; }
+  .nav .done.undo { background:#9aa3ad; }
+  .pos { text-align:center; color:var(--gray); font-size:15px; margin-top:10px; }
+  .resetbar { text-align:center; margin-top:24px; }
+  .resetbar button { border:1px solid var(--line); background:#fff; border-radius:10px; padding:10px 16px; font-size:15px; color:var(--gray); }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>포장 화면</h1>
+    <span class="date" id="date"></span>
+    <span class="prog" id="prog"></span>
+    <button class="hbtn" id="list">목록</button>
+    <button class="hbtn" id="reload">새로고침</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+</header>
+<main id="main"><div class="msg">불러오는 중…</div></main>
+<script>
+const SHEET = '1KG3RyMOiplZ2eqSpdcpe2yncNw1Vm4EFsCdQOjuLtcQ';
+const gv = (sheet, extra) => 'https://docs.google.com/spreadsheets/d/' + SHEET + '/gviz/tq?tqx=out:csv&headers=0' + (extra || '') + '&sheet=' + encodeURIComponent(sheet);
+const CHANGE_DAYS = 2;
+const ITEMS = ['식판','수저','포크','젓가락','간식그릇','국그릇','죽그릇'];
+// 코스별 배송 순서 (packlist.html과 같음, 2026-12-01). 새 기관은 여기 넣기 — 없으면 '기타'
+const COURSES = [
+  ['3397', ['수산유치원','토마토어린이집','크레용어린이집','시립라온프라이빗어린이집','아이다솜어린이집','봄샘어린이집','KCC스위첸어린이집','시립해든어린이집','트라바움유치원','에코비어린이집','꿈이크는어린이집','상록꿈터어린이집','남양주별빛유치원']],
+  ['6902', ['꿈동산아이유치원','아이비리그어린이집','공립클래스아이어린이','해맑음어린이집','미예뜰어린이집','사랑나무어린이집','예쁜우리어린이집']],
+  ['3368', ['다솜어린이집','시립갈매푸르지오어린이집','시립갈매스위첸어린이집','더샵사랑어린이집','자닮유치원','원일어린이집','아름어린이집','동원서머힐어린이집','시립인창칸타빌어린이집','시립롯데캐슬별빛어린이집','구리사랑어린이집','큰빛어린이집','아띠어린이집','또래어린이집','원창어린이집','늘사랑어린이집','인창주공어린이집','한마음유치원','행복한예가','아이파크사과나무어린이집','하늘숲어린이집','서원유치원','강산어린이집유치원','옐로리본어린이집','강산반도어린이집','해오름어린이집']],
+  ['자차', ['시립와부어린이집','동화나라유치원','두산빛예꼬어린이집','현대어린이집','사랑어린이집','영신유치원','시립다산푸르지오어린이집','아이숲어린이집','부영아이랑어린이집','부영아이뜰어린이집','다산라온어린이집','그린나래어린이집','양정어린이집','수자인어린이집']]
+];
+let units = [], notices = [], tab = '전체', view = 'list', cur = 0;
+const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+const KEY = 'unit_done_' + today, KEY2 = 'unit_ck_' + today;
+const load_ = k => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch (e) { return {}; } };
+const save_ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let done = load_(KEY), ck = load_(KEY2);
+try { tab = localStorage.getItem('unit_tab') || '전체'; } catch (e) {}
+
+function parseCSV(t) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i+1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; } else if (c !== '\r') f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+const num = v => { const n = parseFloat(String(v || '').replace(/,/g, '')); return isNaN(n) ? null : n; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function weekdayDays(from, to) { let a = new Date(from), t = 0; while (a < to) { const e = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1), s = e < to ? e : to; if (a.getDay() % 6) t += s - a; a = s; } return t / 864e5; }
+function recent(s) { const m = String(s || '').match(/(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})/); if (!m) return false; const now = new Date(); let d = new Date(now.getFullYear(), m[1]-1, m[2], m[3], m[4]); if (d > now) d.setFullYear(d.getFullYear() - 1); return weekdayDays(d, now) < CHANGE_DAYS; }
+function courseOf(name) { for (const [c, list] of COURSES) { const i = list.indexOf(name); if (i >= 0) return [c, i]; } return ['기타', 999]; }
+// 규칙 → 수량: 원아 / 원아+교사 / 교사 / 원아×2 / 숫자 / 빈칸
+function qty(rule, u) {
+  const s = String(rule == null ? '' : rule).replace(/\s/g, ''); if (!s) return null;
+  if (/^\d+(\.\d+)?$/.test(s)) return Number(s);
+  let m = /^원아[×xX*](\d+)$/.exec(s); if (m) return u.child * Number(m[1]);
+  if (s === '원아' || s.toUpperCase() === 'O') return u.child;
+  if (s === '원아+교사') return u.child + u.teacher;
+  if (s === '교사') return u.teacher;
+  return null;
+}
+const ruleText = (rule, u) => { const s = String(rule || '').replace(/\s/g, ''); if (/^\d+$/.test(s)) return '고정'; if (s === '원아+교사') return '원아 ' + u.child + ' + 교사 ' + u.teacher; if (s === '교사') return '교사용'; if (/^원아[×xX*]/.test(s)) return '원아 ' + u.child + ' × ' + s.slice(3); return '원아 ' + u.child; };
+
+async function load() {
+  document.getElementById('prog').textContent = '불러오는 중…';
+  try {
+    const [r1, r2, r3] = await Promise.all([
+      fetch(gv('반별원아수', '&range=A1:I600') + '&_=' + Date.now()).then(r => r.text()),
+      fetch(gv('품목구성', '&range=A1:K600') + '&_=' + Date.now()).then(r => r.text()),
+      fetch(gv('전달사항', '&range=A1:E500') + '&_=' + Date.now()).then(r => r.text()).catch(() => '')]);
+    const kids = parseCSV(r1), cfgRows = parseCSV(r2);
+    const cfg = new Map();
+    if ((cfgRows[0] || [])[2] === '식판') cfgRows.slice(1).forEach(r => { const o = (r[0] || '').trim(); if (o) cfg.set(o + '|' + (r[1] || '').trim(), r); });
+    units = [];
+    kids.slice(1).forEach(r => {
+      const org = (r[0] || '').trim(); if (!org) return;
+      const u = { org, cls: (r[1] || '').trim(), kids: num(r[2]) || 0, teacher: num(r[3]) || 0, packRaw: String(r[4] || ''), memo: (r[5] || '').trim(), changed: recent(r[7]), prev: num(r[8]) };
+      // 예외 포장수량(pack.html과 같은 규칙): '+2개' = 원아+2, 숫자 = 그 수, '~2027-02' 지나면 무시
+      let pack = num(u.packRaw); const until = /~\s*(\d{4})-(\d{1,2})/.exec(u.packRaw), now = new Date();
+      const expired = until && (now.getFullYear() * 12 + now.getMonth() + 1) > (Number(until[1]) * 12 + Number(until[2]));
+      const m = /^\s*\+\s*(\d+)/.exec(u.packRaw); if (m) pack = u.kids + Number(m[1]); if (expired || pack === u.kids) pack = null;
+      u.extra = pack != null ? pack - u.kids : 0; u.child = pack != null ? pack : u.kids;
+      if (u.child + u.teacher <= 0) return;
+      const c = cfg.get(org + '|' + u.cls) || cfg.get(org + '|');
+      u.noCfg = !c; u.needCheck = c ? String(c[10] || '').trim() === '확인 필요' : true;
+      const rules = c ? ITEMS.map((_, i) => c[2 + i]) : ['원아+교사'];
+      u.skus = ITEMS.map((k, i) => ({ k, rule: rules[i], n: qty(rules[i], u) })).filter(s => s.n);
+      if (c && (c[9] || '').trim()) u.cfgMemo = c[9].trim();
+      const [course, order] = courseOf(org); u.course = course; u.order = order; u.key = org + '|' + u.cls;
+      units.push(u);
+    });
+    units.sort((a, b) => (COURSES.findIndex(c => c[0] === a.course) + 99) % 99 - (COURSES.findIndex(c => c[0] === b.course) + 99) % 99 || a.order - b.order || a.org.localeCompare(b.org) || a.cls.localeCompare(b.cls));
+    notices = [];
+    const nr = parseCSV(r3);
+    if (nr[0] && (nr[0][2] || '').trim() === '내용') notices = nr.slice(1).filter(r => (r[2] || '').trim() && String(r[4]).toUpperCase() !== 'TRUE' && ((r[0] || '').trim() === today || !(r[0] || '').trim())).map(r => ({ org: (r[1] || '').trim(), text: r[2].trim(), qty: num(r[3]) }));
+    render();
+  } catch (e) { console.error(e);
+    document.getElementById('prog').textContent = '';
+    document.getElementById('main').innerHTML = '<div class="msg">불러오지 못했어요. 인터넷을 확인하고 새로고침을 눌러 주세요.</div>';
+  }
+}
+const shown = () => units.filter(u => tab === '전체' || u.course === tab);
+const badges = u => (u.changed ? '<span class="badge b-chg">변경</span>' : '') + (u.extra ? '<span class="badge b-ex">예외 +' + u.extra + '</span>' : '') + (u.needCheck ? '<span class="badge b-cfg">구성 확인</span>' : '');
+
+function render() {
+  const names = ['전체', ...COURSES.map(c => c[0])]; if (units.some(u => u.course === '기타')) names.push('기타');
+  document.getElementById('tabs').innerHTML = names.map(n => '<button data-t="' + esc(n) + '" class="' + (n === tab ? 'on' : '') + '">' + esc(n) + '</button>').join('');
+  const list = shown();
+  document.getElementById('prog').textContent = list.filter(u => done[u.key]).length + ' / ' + list.length + ' 완료';
+  document.getElementById('list').style.display = view === 'unit' ? '' : 'none';
+  view === 'unit' && list[cur] ? renderUnit(list) : renderList(list);
+}
+function renderList(list) {
+  view = 'list';
+  let h = '';
+  const nts = notices.filter(n => tab === '전체' || !n.org || n.org === '전체' || list.some(u => u.org === n.org));
+  if (nts.length) h += '<div class="notice"><h2>📌 오늘 꼭 챙길 일</h2><ul>' + nts.map(n => '<li>' + (n.org ? '<b>' + esc(n.org) + '</b> · ' : '') + esc(n.text) + (n.qty != null ? ' <b>' + n.qty + '개</b>' : '') + '</li>').join('') + '</ul></div>';
+  const courses = [...new Set(list.map(u => u.course))];
+  courses.forEach(cn => {
+    const cl = list.filter(u => u.course === cn), orgNames = [...new Set(cl.map(u => u.org))];
+    h += '<div class="course">' + esc(cn) + '<small>' + orgNames.length + '곳 · ' + cl.length + '반</small></div><div class="grid">';
+    orgNames.forEach(on => {
+      const ol = cl.filter(u => u.org === on), f = ol[0];
+      h += '<div class="org' + (ol.every(x => done[x.key]) ? ' alldone' : '') + '"><h3>' + (f.order < 999 ? '<span class="no">' + (f.order + 1) + '</span>' : '') + esc(on) + '</h3>';
+      ol.forEach(u => { h += '<div class="row' + (done[u.key] ? ' done' : '') + '" data-i="' + list.indexOf(u) + '"><div class="nm">' + esc(u.cls || '(반 구분 없음)') + badges(u) + '</div><div class="chips">' + u.skus.map(s => '<span class="chip">' + s.k + ' <b>' + s.n + '</b></span>').join('') + '</div></div>'; });
+      h += '</div>';
+    });
+    h += '</div>';
+  });
+  if (!list.length) h += '<div class="msg">표시할 기관이 없어요.</div>';
+  h += '<div class="resetbar"><button id="reset">오늘 체크 모두 지우기</button></div>';
+  document.getElementById('main').innerHTML = h;
+}
+function renderUnit(list) {
+  const u = list[cur], c = ck[u.key] || {};
+  const nts = notices.filter(n => n.org === u.org);
+  let h = '<div class="unit"><div class="where">' + esc(u.course) + (u.order < 999 ? ' · ' + (u.order + 1) + '번째 배송' : '') + badges(u) + '</div>' +
+    '<div class="org-nm">' + esc(u.org) + '</div><div class="cls-nm">' + esc(u.cls || '반 구분 없음') + '</div>' +
+    '<div class="who">원아 ' + u.kids + (u.extra ? ' (+예외 ' + u.extra + ')' : '') + (u.teacher ? ' · 교사 ' + u.teacher : '') + (u.changed && u.prev != null ? ' · <b style="color:var(--red)">원아수 변경 (전 ' + u.prev + ')</b>' : '') + '</div>';
+  if (u.memo) h += '<div class="memo">' + esc(u.memo) + '</div>';
+  if (u.cfgMemo) h += '<div class="memo">' + esc(u.cfgMemo) + '</div>';
+  nts.forEach(n => h += '<div class="memo">📌 ' + esc(n.text) + (n.qty != null ? ' <b>' + n.qty + '개</b>' : '') + '</div>');
+  if (u.needCheck) h += '<div class="warn">' + (u.noCfg ? '품목구성 탭에 이 반이 없어요 — 식판만 표시.' : '품목 구성 확인 전이에요 — 수저·포크 등은 대표님께 확인.') + '</div>';
+  h += '<div class="skus">' + u.skus.map(s => '<div class="sku' + (c[s.k] ? ' ck' : '') + '" data-k="' + s.k + '"><div class="k">' + s.k + '</div><div class="v">' + s.n + '</div><div class="r">' + esc(ruleText(s.rule, u)) + '</div></div>').join('') + '</div>';
+  h += '<div class="nav"><button class="prev"' + (cur ? '' : ' disabled style="opacity:.4"') + '>◀ 이전</button><button class="done' + (done[u.key] ? ' undo' : '') + '">' + (done[u.key] ? '완료 취소' : '포장 완료 ▶') + '</button><button class="next">다음 ▶</button></div>';
+  h += '<div class="pos">' + (cur + 1) + ' / ' + list.length + ' · 품목 칸을 누르면 체크</div></div>';
+  document.getElementById('main').innerHTML = h;
+}
+function nextUndone(list, from) { for (let i = from + 1; i < list.length; i++) if (!done[list[i].key]) return i; for (let i = 0; i < list.length; i++) if (!done[list[i].key]) return i; return -1; }
+
+document.getElementById('date').textContent = (() => { const d = new Date(); return (d.getMonth() + 1) + '/' + d.getDate() + '(' + '일월화수목금토'[d.getDay()] + ')'; })();
+document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.t; try { localStorage.setItem('unit_tab', tab); } catch (er) {} view = 'list'; render(); window.scrollTo(0, 0); });
+document.getElementById('main').addEventListener('click', e => {
+  const list = shown();
+  if (e.target.id === 'reset') { if (confirm('오늘 체크를 모두 지울까요?')) { done = {}; ck = {}; save_(KEY, done); save_(KEY2, ck); render(); } return; }
+  const row = e.target.closest('.row'); if (row) { cur = Number(row.dataset.i); view = 'unit'; render(); window.scrollTo(0, 0); return; }
+  if (view !== 'unit') return;
+  const u = list[cur];
+  const sku = e.target.closest('.sku'); if (sku) { const c = ck[u.key] = ck[u.key] || {}; c[sku.dataset.k] = !c[sku.dataset.k]; save_(KEY2, ck); render(); return; }
+  if (e.target.closest('.prev') && cur > 0) { cur--; render(); }
+  else if (e.target.closest('.next')) { if (cur < list.length - 1) cur++; render(); }
+  else if (e.target.closest('.done')) {
+    if (done[u.key]) { delete done[u.key]; save_(KEY, done); render(); return; }
+    done[u.key] = 1; save_(KEY, done);
+    const n = nextUndone(list, cur); if (n < 0) { view = 'list'; } else cur = n; render();
+  }
+  window.scrollTo(0, 0);
+});
+document.getElementById('list').onclick = () => { view = 'list'; render(); };
+document.getElementById('reload').onclick = load;
+load();
+</script>
+</body>
+</html>
