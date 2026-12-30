@@ -21,6 +21,9 @@
   .tabs { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
   .tabs button { border:0; border-radius:999px; padding:9px 16px; font-size:16px; font-weight:700; background:rgba(255,255,255,.15); color:#fff; }
   .tabs button.on { background:#fff; color:var(--navy); }
+  .tabs .regs { flex-basis:100%; display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; }
+  .tabs .regs::-webkit-scrollbar { display:none; }
+  .tabs .regs button { flex:none; white-space:nowrap; font-size:14px; padding:5px 10px; }
   main { padding:14px 16px 60px; max-width:1200px; margin:0 auto; }
   .msg { text-align:center; color:var(--gray); padding:40px 0; font-size:17px; }
   .notice { background:#fff3e0; border:2px solid #ef6c00; border-radius:12px; padding:12px 14px; margin-bottom:14px; }
@@ -219,8 +222,7 @@ function render() {
   const left = r => P.filter(u => u.region === r && !done[u.key]).length;
   document.getElementById('tabs').innerHTML = view === 'unit' ? '' :
     ['전체', '1번', '2번'].map(n => '<button data-w="' + n + '" class="' + (n === who ? 'on' : '') + '">' + (n === '전체' ? '전체' : n + ' 담당') + '</button>').join('') +
-    '<div style="flex-basis:100%;height:0"></div>' +
-    ['전체', ...regs].map(r => '<button data-r="' + esc(r) + '" class="' + (r === reg ? 'on' : '') + '" style="font-size:15px;padding:7px 12px">' + esc(r === '전체' ? '모든 지역' : r) + (r === '전체' ? '' : ' <small>' + (left(r) || '✓') + '</small>') + '</button>').join('');
+    '<div class="regs">' + ['전체', ...regs].map(r => '<button data-r="' + esc(r) + '" class="' + (r === reg ? 'on' : '') + '">' + esc(r === '전체' ? '모든 지역' : r.replace(/^남양주 /, '')) + (r === '전체' ? '' : ' <small>' + (left(r) || '✓') + '</small>') + '</button>').join('') + '</div>';
   const nd = P.filter(u => done[u.key]).length;
   document.getElementById('prog').textContent = (who === '전체' ? '' : who + ' 담당 ') + nd + ' / ' + P.length + '반 완료 · 남은 ' + (P.length - nd) + '반';
   const lb = document.getElementById('list'), slot = document.getElementById('listslot'); if (lb.parentNode !== slot) slot.appendChild(lb);
@@ -267,7 +269,7 @@ function summary(P) {
   P.forEach(u => u.skus.forEach(s => { tot[s.k] = (tot[s.k] || 0) + s.n; if (!done[u.key]) left[s.k] = (left[s.k] || 0) + s.n; }));
   const regs = [...new Set(P.map(u => u.region))];
   let h = '<div class="sum"><div class="big">' + (who === '전체' ? '전체 ' : who + ' 담당 ') + nd + ' / ' + P.length + '반 완료 · 남은 <b>' + (P.length - nd) + '</b>반</div>' +
-    (who === '전체' ? '' : '<div style="color:var(--gray);margin-top:4px">' + regs.map(esc).join(' · ') + '</div>') +
+
     '<div class="bar"><i style="width:' + pct + '%"></i></div>';
   h += '</div>';  // 2026-12-30 대표: 품목별 합계 수량은 안 보여 줌
   return h;
