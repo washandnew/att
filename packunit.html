@@ -66,6 +66,16 @@
   .nav .done { background:var(--ok); color:#fff; }
   .nav .done.undo { background:#9aa3ad; }
   .pos { text-align:center; color:var(--gray); font-size:15px; margin-top:10px; }
+  .sum { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:14px; }
+  .sum .big { font-size:22px; font-weight:800; color:var(--navy); }
+  .sum .big b { color:var(--red); font-size:28px; }
+  .bar { height:14px; background:#e3e9f0; border-radius:7px; overflow:hidden; margin:10px 0; }
+  .bar i { display:block; height:100%; background:var(--ok); }
+  .sum table { border-collapse:collapse; font-size:16px; }
+  .sum td, .sum th { padding:4px 14px 4px 0; text-align:right; }
+  .sum th { color:var(--gray); font-weight:600; }
+  .sum td:first-child, .sum th:first-child { text-align:left; font-weight:700; }
+  .sum td.left { color:var(--red); font-weight:800; }
   .resetbar { text-align:center; margin-top:24px; }
   .resetbar button { border:1px solid var(--line); background:#fff; border-radius:10px; padding:10px 16px; font-size:15px; color:var(--gray); }
 </style>
@@ -87,20 +97,12 @@ const SHEET = '1KG3RyMOiplZ2eqSpdcpe2yncNw1Vm4EFsCdQOjuLtcQ';
 const gv = (sheet, extra) => 'https://docs.google.com/spreadsheets/d/' + SHEET + '/gviz/tq?tqx=out:csv&headers=0' + (extra || '') + '&sheet=' + encodeURIComponent(sheet);
 const CHANGE_DAYS = 2;
 const ITEMS = ['식판','수저','포크','젓가락','간식그릇','국그릇','죽그릇'];
-// 코스별 배송 순서 (packlist.html과 같음, 2026-12-01). 새 기관은 여기 넣기 — 없으면 '기타'
-const COURSES = [
-  ['3397', ['수산유치원','토마토어린이집','크레용어린이집','시립라온프라이빗어린이집','아이다솜어린이집','봄샘어린이집','KCC스위첸어린이집','시립해든어린이집','트라바움유치원','에코비어린이집','꿈이크는어린이집','상록꿈터어린이집','남양주별빛유치원']],
-  ['6902', ['꿈동산아이유치원','아이비리그어린이집','공립클래스아이어린이','해맑음어린이집','미예뜰어린이집','사랑나무어린이집','예쁜우리어린이집']],
-  ['3368', ['다솜어린이집','시립갈매푸르지오어린이집','시립갈매스위첸어린이집','더샵사랑어린이집','자닮유치원','원일어린이집','아름어린이집','동원서머힐어린이집','시립인창칸타빌어린이집','시립롯데캐슬별빛어린이집','구리사랑어린이집','큰빛어린이집','아띠어린이집','또래어린이집','원창어린이집','늘사랑어린이집','인창주공어린이집','한마음유치원','행복한예가','아이파크사과나무어린이집','하늘숲어린이집','서원유치원','강산어린이집유치원','옐로리본어린이집','강산반도어린이집','해오름어린이집']],
-  ['자차', ['시립와부어린이집','동화나라유치원','두산빛예꼬어린이집','현대어린이집','사랑어린이집','영신유치원','시립다산푸르지오어린이집','아이숲어린이집','부영아이랑어린이집','부영아이뜰어린이집','다산라온어린이집','그린나래어린이집','양정어린이집','수자인어린이집']]
-];
-let units = [], notices = [], tab = '전체', view = 'list', cur = 0;
+let units = [], notices = [], tab = '전체', view = 'list', cur = 0, listY = 0;  // tab: 전체 / 남은 것 / 완료
 const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
 const KEY = 'unit_done_' + today, KEY2 = 'unit_ck_' + today;
 const load_ = k => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch (e) { return {}; } };
 const save_ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 let done = load_(KEY), ck = load_(KEY2);
-try { tab = localStorage.getItem('unit_tab') || '전체'; } catch (e) {}
 
 function parseCSV(t) {
   const rows = []; let row = [], f = '', q = false;
@@ -117,7 +119,6 @@ const num = v => { const n = parseFloat(String(v || '').replace(/,/g, '')); retu
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function weekdayDays(from, to) { let a = new Date(from), t = 0; while (a < to) { const e = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1), s = e < to ? e : to; if (a.getDay() % 6) t += s - a; a = s; } return t / 864e5; }
 function recent(s) { const m = String(s || '').match(/(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})/); if (!m) return false; const now = new Date(); let d = new Date(now.getFullYear(), m[1]-1, m[2], m[3], m[4]); if (d > now) d.setFullYear(d.getFullYear() - 1); return weekdayDays(d, now) < CHANGE_DAYS; }
-function courseOf(name) { for (const [c, list] of COURSES) { const i = list.indexOf(name); if (i >= 0) return [c, i]; } return ['기타', 999]; }
 // 규칙 → 수량: 원아 / 원아+교사 / 교사 / 원아×2 / 숫자 / 빈칸
 function qty(rule, u) {
   const s = String(rule == null ? '' : rule).replace(/\s/g, ''); if (!s) return null;
@@ -155,10 +156,11 @@ async function load() {
       const rules = c ? ITEMS.map((_, i) => c[2 + i]) : ['원아+교사'];
       u.skus = ITEMS.map((k, i) => ({ k, rule: rules[i], n: qty(rules[i], u) })).filter(s => s.n);
       if (c && (c[9] || '').trim()) u.cfgMemo = c[9].trim();
-      const [course, order] = courseOf(org); u.course = course; u.order = order; u.key = org + '|' + u.cls;
+      u.key = org + '|' + u.cls;
       units.push(u);
     });
-    units.sort((a, b) => (COURSES.findIndex(c => c[0] === a.course) + 99) % 99 - (COURSES.findIndex(c => c[0] === b.course) + 99) % 99 || a.order - b.order || a.org.localeCompare(b.org) || a.cls.localeCompare(b.cls));
+    // 2026-12-30 대표: 배송차량(코스) 기준으로 나누지 않음 → 기관 가나다순
+    units.sort((a, b) => a.org.localeCompare(b.org, 'ko') || a.cls.localeCompare(b.cls, 'ko'));
     notices = [];
     const nr = parseCSV(r3);
     if (nr[0] && (nr[0][2] || '').trim() === '내용') notices = nr.slice(1).filter(r => (r[2] || '').trim() && String(r[4]).toUpperCase() !== 'TRUE' && ((r[0] || '').trim() === today || !(r[0] || '').trim())).map(r => ({ org: (r[1] || '').trim(), text: r[2].trim(), qty: num(r[3]) }));
@@ -168,34 +170,34 @@ async function load() {
     document.getElementById('main').innerHTML = '<div class="msg">불러오지 못했어요. 인터넷을 확인하고 새로고침을 눌러 주세요.</div>';
   }
 }
-const shown = () => units.filter(u => tab === '전체' || u.course === tab);
+const shown = () => units.filter(u => tab === '전체' || (tab === '남은 것' ? !done[u.key] : !!done[u.key]));
 const badges = u => (u.changed ? '<span class="badge b-chg">변경</span>' : '') + (u.extra ? '<span class="badge b-ex">예외 +' + u.extra + '</span>' : '') + (u.needCheck ? '<span class="badge b-cfg">구성 확인</span>' : '');
 
 function render() {
-  const names = ['전체', ...COURSES.map(c => c[0])]; if (units.some(u => u.course === '기타')) names.push('기타');
-  document.getElementById('tabs').innerHTML = names.map(n => '<button data-t="' + esc(n) + '" class="' + (n === tab ? 'on' : '') + '">' + esc(n) + '</button>').join('');
-  const list = shown();
-  document.getElementById('prog').textContent = list.filter(u => done[u.key]).length + ' / ' + list.length + ' 완료';
+  const names = ['전체', '남은 것', '완료'];
+  document.getElementById('tabs').innerHTML = view === 'unit' ? '' : names.map(n => '<button data-t="' + esc(n) + '" class="' + (n === tab ? 'on' : '') + '">' + esc(n) + '</button>').join('');
+  const list = shown(), nd = units.filter(u => done[u.key]).length;
+  document.getElementById('prog').textContent = nd + ' / ' + units.length + '반 완료 · 남은 ' + (units.length - nd) + '반';
   document.getElementById('list').style.display = view === 'unit' ? '' : 'none';
-  view === 'unit' && list[cur] ? renderUnit(list) : renderList(list);
+  view === 'unit' && units[cur] ? renderUnit(units) : renderList(list);  // 포장 화면은 탭과 상관없이 전체 순서로 이전/다음
 }
 function renderList(list) {
   view = 'list';
   let h = '';
   const nts = notices.filter(n => tab === '전체' || !n.org || n.org === '전체' || list.some(u => u.org === n.org));
   if (nts.length) h += '<div class="notice"><h2>📌 오늘 꼭 챙길 일</h2><ul>' + nts.map(n => '<li>' + (n.org ? '<b>' + esc(n.org) + '</b> · ' : '') + esc(n.text) + (n.qty != null ? ' <b>' + n.qty + '개</b>' : '') + '</li>').join('') + '</ul></div>';
-  const courses = [...new Set(list.map(u => u.course))];
-  courses.forEach(cn => {
-    const cl = list.filter(u => u.course === cn), orgNames = [...new Set(cl.map(u => u.org))];
-    h += '<div class="course">' + esc(cn) + '<small>' + orgNames.length + '곳 · ' + cl.length + '반</small></div><div class="grid">';
+  h += summary();
+  {
+    const cl = list, orgNames = [...new Set(cl.map(u => u.org))];
+    h += '<div class="course">' + esc(tab) + '<small>' + orgNames.length + '곳 · ' + cl.length + '반</small></div><div class="grid">';
     orgNames.forEach(on => {
-      const ol = cl.filter(u => u.org === on), f = ol[0];
-      h += '<div class="org' + (ol.every(x => done[x.key]) ? ' alldone' : '') + '"><h3>' + (f.order < 999 ? '<span class="no">' + (f.order + 1) + '</span>' : '') + esc(on) + '</h3>';
-      ol.forEach(u => { h += '<div class="row' + (done[u.key] ? ' done' : '') + '" data-i="' + list.indexOf(u) + '"><div class="nm">' + esc(u.cls || '(반 구분 없음)') + badges(u) + '</div><div class="chips">' + u.skus.map(s => '<span class="chip">' + s.k + ' <b>' + s.n + '</b></span>').join('') + '</div></div>'; });
+      const ol = cl.filter(u => u.org === on);
+      h += '<div class="org' + (ol.every(x => done[x.key]) ? ' alldone' : '') + '"><h3>' + esc(on) + '<small style="margin-left:auto;font-size:14px;color:var(--gray)">' + ol.length + '반</small></h3>';
+      ol.forEach(u => { h += '<div class="row' + (done[u.key] ? ' done' : '') + '" data-i="' + units.indexOf(u) + '"><div class="nm">' + esc(u.cls || '(반 구분 없음)') + badges(u) + '</div><div class="chips">' + u.skus.map(s => '<span class="chip">' + s.k + ' <b>' + s.n + '</b></span>').join('') + '</div></div>'; });
       h += '</div>';
     });
     h += '</div>';
-  });
+  }
   if (!list.length) h += '<div class="msg">표시할 기관이 없어요.</div>';
   h += '<div class="resetbar"><button id="reset">오늘 체크 모두 지우기</button></div>';
   document.getElementById('main').innerHTML = h;
@@ -203,7 +205,7 @@ function renderList(list) {
 function renderUnit(list) {
   const u = list[cur], c = ck[u.key] || {};
   const nts = notices.filter(n => n.org === u.org);
-  let h = '<div class="unit"><div class="where">' + esc(u.course) + (u.order < 999 ? ' · ' + (u.order + 1) + '번째 배송' : '') + badges(u) + '</div>' +
+  let h = '<div class="unit"><div class="where">' + (units.indexOf(u) + 1) + ' / ' + units.length + '반' + badges(u) + '</div>' +
     '<div class="org-nm">' + esc(u.org) + '</div><div class="cls-nm">' + esc(u.cls || '반 구분 없음') + '</div>' +
     '<div class="who">원아 ' + u.kids + (u.extra ? ' (+예외 ' + u.extra + ')' : '') + (u.teacher ? ' · 교사 ' + u.teacher : '') + (u.changed && u.prev != null ? ' · <b style="color:var(--red)">원아수 변경 (전 ' + u.prev + ')</b>' : '') + '</div>';
   if (u.memo) h += '<div class="memo">' + esc(u.memo) + '</div>';
@@ -215,14 +217,28 @@ function renderUnit(list) {
   h += '<div class="pos">' + (cur + 1) + ' / ' + list.length + ' · 품목 칸을 누르면 체크</div></div>';
   document.getElementById('main').innerHTML = h;
 }
+// 전체 진행 상황: 반 수 + 품목별 전체/남은 개수
+function summary() {
+  const nd = units.filter(u => done[u.key]).length, pct = units.length ? Math.round(nd * 100 / units.length) : 0;
+  const tot = {}, left = {};
+  units.forEach(u => u.skus.forEach(s => { tot[s.k] = (tot[s.k] || 0) + s.n; if (!done[u.key]) left[s.k] = (left[s.k] || 0) + s.n; }));
+  let h = '<div class="sum"><div class="big">포장 ' + nd + ' / ' + units.length + '반 완료 · 남은 <b>' + (units.length - nd) + '</b>반</div><div class="bar"><i style="width:' + pct + '%"></i></div>';
+  h += '<table><tr><th>품목</th><th>전체</th><th>남은 것</th></tr>' + ITEMS.filter(k => tot[k]).map(k => '<tr><td>' + k + '</td><td>' + tot[k].toLocaleString() + '</td><td class="left">' + (left[k] || 0).toLocaleString() + '</td></tr>').join('') + '</table></div>';
+  return h;
+}
+// 2026-12-30 대표: 뒤로 가기(태블릿 ◁) 누르면 목록으로
+function openUnit(i) { listY = window.scrollY; cur = i; if (view !== 'unit') history.pushState({ unit: 1 }, ''); view = 'unit'; render(); window.scrollTo(0, 0); }
+function goList() { if (history.state && history.state.unit) history.back(); else showList(); }
+function showList() { view = 'list'; render(); window.scrollTo(0, listY); }
+window.addEventListener('popstate', () => { if (view === 'unit') showList(); });
 function nextUndone(list, from) { for (let i = from + 1; i < list.length; i++) if (!done[list[i].key]) return i; for (let i = 0; i < list.length; i++) if (!done[list[i].key]) return i; return -1; }
 
 document.getElementById('date').textContent = (() => { const d = new Date(); return (d.getMonth() + 1) + '/' + d.getDate() + '(' + '일월화수목금토'[d.getDay()] + ')'; })();
-document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.t; try { localStorage.setItem('unit_tab', tab); } catch (er) {} view = 'list'; render(); window.scrollTo(0, 0); });
+document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; tab = b.dataset.t; view = 'list'; render(); window.scrollTo(0, 0); });
 document.getElementById('main').addEventListener('click', e => {
-  const list = shown();
+  const list = units;
   if (e.target.id === 'reset') { if (confirm('오늘 체크를 모두 지울까요?')) { done = {}; ck = {}; save_(KEY, done); save_(KEY2, ck); render(); } return; }
-  const row = e.target.closest('.row'); if (row) { cur = Number(row.dataset.i); view = 'unit'; render(); window.scrollTo(0, 0); return; }
+  const row = e.target.closest('.row'); if (row) { openUnit(Number(row.dataset.i)); return; }
   if (view !== 'unit') return;
   const u = list[cur];
   const sku = e.target.closest('.sku'); if (sku) { const c = ck[u.key] = ck[u.key] || {}; c[sku.dataset.k] = !c[sku.dataset.k]; save_(KEY2, ck); render(); return; }
@@ -231,11 +247,11 @@ document.getElementById('main').addEventListener('click', e => {
   else if (e.target.closest('.done')) {
     if (done[u.key]) { delete done[u.key]; save_(KEY, done); render(); return; }
     done[u.key] = 1; save_(KEY, done);
-    const n = nextUndone(list, cur); if (n < 0) { view = 'list'; } else cur = n; render();
+    const n = nextUndone(list, cur); if (n < 0) { goList(); return; } else cur = n; render();
   }
   window.scrollTo(0, 0);
 });
-document.getElementById('list').onclick = () => { view = 'list'; render(); };
+document.getElementById('list').onclick = goList;
 document.getElementById('reload').onclick = load;
 load();
 </script>
