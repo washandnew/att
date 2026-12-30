@@ -97,7 +97,9 @@
 const SHEET = '1KG3RyMOiplZ2eqSpdcpe2yncNw1Vm4EFsCdQOjuLtcQ';
 const gv = (sheet, extra) => 'https://docs.google.com/spreadsheets/d/' + SHEET + '/gviz/tq?tqx=out:csv&headers=0' + (extra || '') + '&sheet=' + encodeURIComponent(sheet);
 const CHANGE_DAYS = 2;
-const ITEMS = ['식판','수저','포크','젓가락','간식그릇','국그릇','죽그릇'];
+// 2026-12-30 대표: 품목 = 식판·수저·포크·젓가락·죽그릇/간식그릇(같은 그릇). 품목구성 탭은 머리글 이름으로 열을 찾음
+const ITEMS = ['식판','수저','포크','젓가락','죽그릇/간식그릇'];
+const LABEL = { '죽그릇/간식그릇': '죽·간식그릇' };
 // 2026-12-30 대표: 배송차량 말고 지역별로 묶음 (주소 = 배송거리\주소목록.csv). 새 기관은 여기 넣기 — 없으면 '기타'
 const REGIONS = [
   ['구리 갈매', ['시립갈매푸르지오어린이집','시립갈매스위첸어린이집','더샵사랑어린이집']],
@@ -155,7 +157,8 @@ async function load() {
       fetch(gv('전달사항', '&range=A1:E500') + '&_=' + Date.now()).then(r => r.text()).catch(() => '')]);
     const kids = parseCSV(r1), cfgRows = parseCSV(r2);
     const cfg = new Map();
-    if ((cfgRows[0] || [])[2] === '식판') cfgRows.slice(1).forEach(r => { const o = (r[0] || '').trim(); if (o) cfg.set(o + '|' + (r[1] || '').trim(), r); });
+    const hd = (cfgRows[0] || []).map(x => String(x).trim()), col = n => hd.indexOf(n), cMemo = col('메모'), cChk = col('확인');
+    if (hd[2] === '식판') cfgRows.slice(1).forEach(r => { const o = (r[0] || '').trim(); if (o) cfg.set(o + '|' + (r[1] || '').trim(), r); });
     units = [];
     kids.slice(1).forEach(r => {
       const org = (r[0] || '').trim(); if (!org) return;
@@ -167,10 +170,14 @@ async function load() {
       u.extra = pack != null ? pack - u.kids : 0; u.child = pack != null ? pack : u.kids;
       if (u.child + u.teacher <= 0) return;
       const c = cfg.get(org + '|' + u.cls) || cfg.get(org + '|');
-      u.noCfg = !c; u.needCheck = c ? String(c[10] || '').trim() === '확인 필요' : true;
-      const rules = c ? ITEMS.map((_, i) => c[2 + i]) : ['원아+교사'];
-      u.skus = ITEMS.map((k, i) => ({ k, rule: rules[i], n: qty(rules[i], u) })).filter(s => s.n);
-      if (c && (c[9] || '').trim()) u.cfgMemo = c[9].trim();
+      u.noCfg = !c; u.needCheck = c ? String(c[cChk] || '').trim() === '확인 필요' : true;
+      const rules = c ? ITEMS.map(k => col(k) >= 0 ? c[col(k)] : '') : ['원아+교사'];
+      const sk = ITEMS.map((k, i) => ({ k: LABEL[k] || k, rule: rules[i], n: qty(rules[i], u) }));
+      // 2026-12-30 대표: 기본은 포크, 젓가락 칸에 숫자를 넣으면 그만큼 포크를 빼고 젓가락으로
+      const fork = sk[2], chop = sk[3];
+      if (/^\d+$/.test(String(chop.rule || '').trim()) && fork.n && !/^\d+$/.test(String(fork.rule || '').trim())) fork.n = Math.max(0, fork.n - chop.n);
+      u.skus = sk.filter(s => s.n);
+      if (c && cMemo >= 0 && (c[cMemo] || '').trim()) u.cfgMemo = c[cMemo].trim();
       u.key = org + '|' + u.cls; [u.region, u.ri] = regionOf(org);
       units.push(u);
     });
@@ -197,7 +204,7 @@ function shareMap() {
 let SHARE = {};
 const pool = () => units.filter(u => who === '전체' || SHARE[u.region] === who);
 const shown = () => pool().filter(u => reg === '전체' || u.region === reg);
-const badges = u => (u.changed ? '<span class="badge b-chg">변경</span>' : '') + (u.needCheck ? '<span class="badge b-cfg">구성 확인</span>' : '');
+const badges = u => (u.changed ? '<span class="badge b-chg">변경</span>' : '');
 
 function render() {
   SHARE = shareMap();
@@ -242,7 +249,6 @@ function renderUnit(P) {
   if (u.memo) h += '<div class="memo">' + esc(u.memo) + '</div>';
   if (u.cfgMemo) h += '<div class="memo">' + esc(u.cfgMemo) + '</div>';
   nts.forEach(n => h += '<div class="memo">📌 ' + esc(n.text) + (n.qty != null ? ' <b>' + n.qty + '개</b>' : '') + '</div>');
-  if (u.needCheck) h += '<div class="warn">' + (u.noCfg ? '품목구성 탭에 이 반이 없어요 — 식판만 표시.' : '품목 구성 확인 전이에요 — 수저·포크 등은 대표님께 확인.') + '</div>';
   h += '<div class="skus">' + u.skus.map(s => '<div class="sku" style="cursor:default"><div class="k">' + s.k + '</div><div class="v">' + s.n + '</div></div>').join('') + '</div>';
   h += '<div class="nav"><button class="prev"' + (cur ? '' : ' disabled style="opacity:.4"') + '>◀ 이전</button><button class="done' + (done[u.key] ? ' undo' : '') + '">' + (done[u.key] ? '완료 취소' : '포장 완료 ▶') + '</button><button class="next">다음 ▶</button></div>';
   h += '<div class="pos">' + (who === '전체' ? '' : who + ' 담당 ') + (cur + 1) + ' / ' + P.length + '반</div></div>';
@@ -257,7 +263,7 @@ function summary(P) {
   let h = '<div class="sum"><div class="big">' + (who === '전체' ? '전체 ' : who + ' 담당 ') + nd + ' / ' + P.length + '반 완료 · 남은 <b>' + (P.length - nd) + '</b>반</div>' +
     (who === '전체' ? '' : '<div style="color:var(--gray);margin-top:4px">' + regs.map(esc).join(' · ') + '</div>') +
     '<div class="bar"><i style="width:' + pct + '%"></i></div>';
-  h += '<table><tr><th>품목</th><th>전체</th><th>남은 것</th></tr>' + ITEMS.filter(k => tot[k]).map(k => '<tr><td>' + k + '</td><td>' + tot[k].toLocaleString() + '</td><td class="left">' + (left[k] || 0).toLocaleString() + '</td></tr>').join('') + '</table></div>';
+  h += '</div>';  // 2026-12-30 대표: 품목별 합계 수량은 안 보여 줌
   return h;
 }
 // 뒤로 가기(태블릿 ◁) 누르면 목록으로
