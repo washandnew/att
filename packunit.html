@@ -83,10 +83,11 @@
 <body>
 <header>
   <div class="top">
+    <span id="listslot"></span>
     <h1>포장 화면</h1>
     <span class="date" id="date"></span>
     <span class="prog" id="prog"></span>
-    <button class="hbtn" id="list">목록</button>
+    <button class="hbtn" id="list" style="background:#fff;color:var(--navy);font-weight:800">◀ 목록으로</button>
     <button class="hbtn" id="reload">새로고침</button>
   </div>
   <div class="tabs" id="tabs"></div>
@@ -97,6 +98,20 @@ const SHEET = '1KG3RyMOiplZ2eqSpdcpe2yncNw1Vm4EFsCdQOjuLtcQ';
 const gv = (sheet, extra) => 'https://docs.google.com/spreadsheets/d/' + SHEET + '/gviz/tq?tqx=out:csv&headers=0' + (extra || '') + '&sheet=' + encodeURIComponent(sheet);
 const CHANGE_DAYS = 2;
 const ITEMS = ['식판','수저','포크','젓가락','간식그릇','국그릇','죽그릇'];
+// 2026-12-30 대표: 배송차량 말고 지역별로 묶음 (주소 = 배송거리\주소목록.csv). 새 기관은 여기 넣기 — 없으면 '기타'
+const REGIONS = [
+  ['구리 갈매', ['시립갈매푸르지오어린이집','시립갈매스위첸어린이집','더샵사랑어린이집']],
+  ['구리', ['다솜어린이집','자닮유치원','원일어린이집','아름어린이집','동원서머힐어린이집','시립인창칸타빌어린이집','시립롯데캐슬별빛어린이집','구리사랑어린이집','큰빛어린이집','아띠어린이집','또래어린이집','원창어린이집','늘사랑어린이집','인창주공어린이집','한마음유치원']],
+  ['남양주 별내·퇴계원', ['상록꿈터어린이집','남양주별빛유치원','행복한예가']],
+  ['남양주 다산·도농', ['시립다산푸르지오어린이집','다산푸르지오어린이집','아이숲어린이집','부영아이랑어린이집','부영아이뜰어린이집','다산라온어린이집','그린나래어린이집','양정어린이집','수자인어린이집']],
+  ['남양주 와부(덕소)', ['시립와부어린이집','동화나라유치원','두산빛예꼬어린이집','현대어린이집','사랑어린이집','영신유치원']],
+  ['남양주 호평·평내', ['KCC스위첸어린이집','시립해든어린이집','트라바움유치원','에코비어린이집','꿈이크는어린이집']],
+  ['남양주 화도', ['토마토어린이집','크레용어린이집','시립라온프라이빗어린이집','아이다솜어린이집','봄샘어린이집']],
+  ['남양주 진접·오남', ['아이파크사과나무어린이집','하늘숲어린이집','서원유치원','강산어린이집유치원','옐로리본어린이집','강산반도어린이집','해오름어린이집']],
+  ['서울 중랑·노원', ['수산유치원','꿈동산아이유치원']],
+  ['양주·의정부', ['아이비리그어린이집','공립클래스아이어린이','공립클래스아이어린이집','해맑음어린이집','미예뜰어린이집','사랑나무어린이집','예쁜우리어린이집']]
+];
+const regionOf = name => { const i = REGIONS.findIndex(r => r[1].includes(name)); return i < 0 ? ['기타', 99] : [REGIONS[i][0], i]; };
 let units = [], notices = [], tab = '전체', view = 'list', cur = 0, listY = 0;  // tab: 전체 / 남은 것 / 완료
 const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
 const KEY = 'unit_done_' + today, KEY2 = 'unit_ck_' + today;
@@ -156,11 +171,11 @@ async function load() {
       const rules = c ? ITEMS.map((_, i) => c[2 + i]) : ['원아+교사'];
       u.skus = ITEMS.map((k, i) => ({ k, rule: rules[i], n: qty(rules[i], u) })).filter(s => s.n);
       if (c && (c[9] || '').trim()) u.cfgMemo = c[9].trim();
-      u.key = org + '|' + u.cls;
+      u.key = org + '|' + u.cls; [u.region, u.ri] = regionOf(org);
       units.push(u);
     });
-    // 2026-12-30 대표: 배송차량(코스) 기준으로 나누지 않음 → 기관 가나다순
-    units.sort((a, b) => a.org.localeCompare(b.org, 'ko') || a.cls.localeCompare(b.cls, 'ko'));
+    // 지역 순서 → 지역 안에서 기관 가나다순
+    units.sort((a, b) => a.ri - b.ri || a.org.localeCompare(b.org, 'ko') || a.cls.localeCompare(b.cls, 'ko'));
     notices = [];
     const nr = parseCSV(r3);
     if (nr[0] && (nr[0][2] || '').trim() === '내용') notices = nr.slice(1).filter(r => (r[2] || '').trim() && String(r[4]).toUpperCase() !== 'TRUE' && ((r[0] || '').trim() === today || !(r[0] || '').trim())).map(r => ({ org: (r[1] || '').trim(), text: r[2].trim(), qty: num(r[3]) }));
@@ -179,6 +194,7 @@ function render() {
   const list = shown(), nd = units.filter(u => done[u.key]).length;
   document.getElementById('prog').textContent = nd + ' / ' + units.length + '반 완료 · 남은 ' + (units.length - nd) + '반';
   document.getElementById('list').style.display = view === 'unit' ? '' : 'none';
+  const lb = document.getElementById('list'), slot = document.getElementById('listslot'); if (lb.parentNode !== slot) slot.appendChild(lb);
   view === 'unit' && units[cur] ? renderUnit(units) : renderList(list);  // 포장 화면은 탭과 상관없이 전체 순서로 이전/다음
 }
 function renderList(list) {
@@ -187,9 +203,10 @@ function renderList(list) {
   const nts = notices.filter(n => tab === '전체' || !n.org || n.org === '전체' || list.some(u => u.org === n.org));
   if (nts.length) h += '<div class="notice"><h2>📌 오늘 꼭 챙길 일</h2><ul>' + nts.map(n => '<li>' + (n.org ? '<b>' + esc(n.org) + '</b> · ' : '') + esc(n.text) + (n.qty != null ? ' <b>' + n.qty + '개</b>' : '') + '</li>').join('') + '</ul></div>';
   h += summary();
-  {
-    const cl = list, orgNames = [...new Set(cl.map(u => u.org))];
-    h += '<div class="course">' + esc(tab) + '<small>' + orgNames.length + '곳 · ' + cl.length + '반</small></div><div class="grid">';
+  [...new Set(list.map(u => u.region))].forEach(rg => {
+    const cl = list.filter(u => u.region === rg), orgNames = [...new Set(cl.map(u => u.org))];
+    const all = units.filter(u => u.region === rg), left = all.filter(u => !done[u.key]).length;
+    h += '<div class="course">' + esc(rg) + '<small>' + orgNames.length + '곳 · ' + all.length + '반 · ' + (left ? '남은 ' + left + '반' : '✓ 완료') + '</small></div><div class="grid">';
     orgNames.forEach(on => {
       const ol = cl.filter(u => u.org === on);
       h += '<div class="org' + (ol.every(x => done[x.key]) ? ' alldone' : '') + '"><h3>' + esc(on) + '<small style="margin-left:auto;font-size:14px;color:var(--gray)">' + ol.length + '반</small></h3>';
@@ -197,7 +214,7 @@ function renderList(list) {
       h += '</div>';
     });
     h += '</div>';
-  }
+  });
   if (!list.length) h += '<div class="msg">표시할 기관이 없어요.</div>';
   h += '<div class="resetbar"><button id="reset">오늘 체크 모두 지우기</button></div>';
   document.getElementById('main').innerHTML = h;
@@ -205,7 +222,7 @@ function renderList(list) {
 function renderUnit(list) {
   const u = list[cur], c = ck[u.key] || {};
   const nts = notices.filter(n => n.org === u.org);
-  let h = '<div class="unit"><div class="where">' + (units.indexOf(u) + 1) + ' / ' + units.length + '반' + badges(u) + '</div>' +
+  let h = '<div class="unit"><div class="where">' + esc(u.region) + ' · ' + (units.indexOf(u) + 1) + ' / ' + units.length + '반' + badges(u) + '</div>' +
     '<div class="org-nm">' + esc(u.org) + '</div><div class="cls-nm">' + esc(u.cls || '반 구분 없음') + '</div>' +
     '<div class="who">원아 ' + u.kids + (u.extra ? ' (+예외 ' + u.extra + ')' : '') + (u.teacher ? ' · 교사 ' + u.teacher : '') + (u.changed && u.prev != null ? ' · <b style="color:var(--red)">원아수 변경 (전 ' + u.prev + ')</b>' : '') + '</div>';
   if (u.memo) h += '<div class="memo">' + esc(u.memo) + '</div>';
