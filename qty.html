@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>발주표</title>
+<title>워시앤뉴</title>
 <style>
   :root { --ink:#16202c; --sub:#6b7686; --line:#e9edf2; --bg:#f1f4f7; --main:#14866b; --main-d:#0f6b55; --main-soft:#e6f4ef; --warn:#c2410c; --edit:#fff8e1; --red:#e03131; --blue:#2f6fde; }
   * { box-sizing:border-box; margin:0; padding:0; }
@@ -109,6 +109,8 @@ var API = 'https://script.google.com/macros/s/AKfycbzRTpOPLvYssCz0lonoAjaWrVky5M
 var P = new URLSearchParams(location.search), T = P.get('t') || localStorage.getItem('qty_t') || '', TEST = P.get('test') === '1';
 if (P.get('t')) localStorage.setItem('qty_t', P.get('t'));
 var W = '일월화수목금토', data = null, 저장중 = false, 지난 = false, 정산 = P.get('v') === 'bill', 정산월 = '';
+function 제목() { document.title = 정산 ? '워시앤뉴 정산서' : '워시앤뉴 발주표'; }  // 카톡 화면 위쪽에 보이는 이름
+제목();
 function 캐시키() { return 'qty_' + T + (지난 ? '_prev' : ''); }
 var $ = function(id) { return document.getElementById(id); };
 function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
@@ -241,7 +243,7 @@ function 정산그리기(d) {
   h.appendChild(el('div', 'brand', 'WASH & NEW 정산서'));
   h.appendChild(el('div', 'name', d.거래처));
   h.appendChild(el('div', 'sub', d.품목.map(function(p) { return p.이름 + ' · 개당 ' + 원(p.단가) + '원'; }).join(' / ')));
-  var tabs = el('div', 'tabs'); 탭달기(tabs); h.appendChild(tabs);
+  if (P.get('v') !== 'bill') { var tabs = el('div', 'tabs'); 탭달기(tabs); h.appendChild(tabs); }  // 정산서 메뉴·알림톡으로 열면 탭 없이 정산서만(대표 2027-01-02)
   var sw = el('div', 'switch', '다른 거래처 코드로 열기'); sw.onclick = 코드다시; h.appendChild(sw);
   var list = $('list'); list.innerHTML = '';
 
@@ -268,7 +270,7 @@ function 정산그리기(d) {
   function 이름짧게(p) { return /유아/.test(p) ? '유아식판' : /수저/.test(p) ? '수저' : '식판'; }
   주.forEach(function(w) {
     var 합 = d.품목.map(function(p, i) { return w.날.reduce(function(s, x) { return s + (x.값[i] || 0); }, 0); });
-    var row = el('div', 'wk'); row.appendChild(el('span', '', md(w.날[0].키) + ' ~ ' + md(w.날[w.날.length - 1].키)));
+    var row = el('div', 'wk'); row.appendChild(el('span', '', md(w.날[0].키) + (w.날.length > 1 ? ' ~ ' + md(w.날[w.날.length - 1].키) : ' (' + W[요일(w.날[0].키)] + ')')));
     row.appendChild(el('b', '', 합.map(function(v, i) { return (여러 ? 이름짧게(d.품목[i].이름) + ' ' : '') + 원(v) + '개'; }).join(' · ')));
     var days = el('div', 'days'); days.style.display = 'none';
     w.날.forEach(function(x) {
@@ -343,7 +345,8 @@ function 코드다시() {
 }
 function 코드화면(오류) {
   $('foot').classList.add('hide');
-  $('head').innerHTML = '<div class="brand">WASH &amp; NEW</div><div class="name">워시앤뉴 발주표</div><div class="sub">수량 확인·입력</div>';
+  제목();
+  $('head').innerHTML = '<div class="brand">WASH &amp; NEW</div><div class="name">워시앤뉴 ' + (정산 ? '정산서' : '발주표') + '</div><div class="sub">' + (정산 ? '달마다 수량·금액 확인' : '수량 확인·입력') + '</div>';
   var list = $('list'); list.innerHTML = '';
   var box = el('div', 'codebox');
   box.appendChild(el('div', 'ct', '거래처 코드 4자리를 넣어 주세요'));
@@ -375,6 +378,7 @@ function 코드화면(오류) {
   setTimeout(function() { inp.focus(); }, 50);
 }
 function 열기() {
+  제목();
   if (정산) { 정산열기(); return; }
   var 저장본 = localStorage.getItem(캐시키());
   if (저장본) try { 그리기(JSON.parse(저장본)); } catch (e) { 저장본 = null; }
