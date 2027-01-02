@@ -65,6 +65,33 @@
   .codebox input.code { width:190px; height:62px; font-size:32px; letter-spacing:12px; text-align:center; padding:0; margin:22px auto 12px; display:block; }
   .codebox button { width:190px; }
   .codebox .cerr { color:var(--warn); font-size:14px; min-height:20px; margin-top:12px; }
+  /* 정산서 탭 (2026-12-31) */
+  .bill { background:#fff; border:1px solid var(--line); border-radius:16px; padding:16px; margin-top:12px; }
+  .bill .mon { display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--sub); font-weight:700; }
+  .bill select { font:inherit; font-size:14px; font-weight:700; color:var(--ink); border:1px solid var(--line); border-radius:9px; padding:5px 8px; background:#fff; }
+  .bill .big { font-size:30px; font-weight:800; margin-top:8px; }
+  .bill .big small { font-size:15px; margin-left:2px; }
+  .bill .vat { font-size:12px; color:var(--sub); margin-top:2px; }
+  .bill table { width:100%; border-collapse:collapse; margin-top:12px; font-size:13.5px; }
+  .bill td { padding:7px 0; border-top:1px solid var(--line); }
+  .bill td:last-child { text-align:right; font-weight:700; white-space:nowrap; padding-left:8px; }
+  .bill tr.minus td { color:var(--warn); }
+  .bill tr.sum td { font-weight:800; color:var(--main-d); }
+  .bill h4 { font-size:13px; color:var(--sub); margin-bottom:6px; }
+  .bill h4 small { font-weight:500; font-size:11.5px; margin-left:6px; }
+  .wk { display:flex; justify-content:space-between; font-size:14px; padding:9px 0; border-top:1px solid var(--line); cursor:pointer; }
+  .wk:first-of-type { border-top:0; }
+  .wk span::before { content:'▸'; color:#9aa3ae; margin-right:7px; font-size:11px; }
+  .wk.open { color:var(--main-d); } .wk.open span::before { content:'▾'; color:var(--main); }
+  .days { background:#f7f9fa; border-radius:10px; padding:4px 12px; margin:0 0 8px; }
+  .days div { display:flex; justify-content:space-between; font-size:13px; padding:5px 0; color:#3b4654; }
+  .days .sat { color:var(--blue); } .days .sun { color:var(--red); }
+  .days .zero b { color:#a3abb6; font-weight:600; }
+  .acc { font-size:14.5px; line-height:1.7; white-space:pre-line; }
+  .copy, .pbtn { display:inline-block; margin-top:8px; background:var(--main-soft); color:var(--main-d); font-weight:800; font-size:13px; border-radius:9px; padding:7px 12px; cursor:pointer; height:auto; box-shadow:none; }
+  .pbtn { display:block; width:100%; margin-top:12px; background:var(--main); color:#fff; font-size:15px; padding:13px; border-radius:12px; }
+  .bnote { font-size:11.5px; color:var(--sub); text-align:center; margin-top:10px; line-height:1.5; }
+  @media print { .tabs, .switch, .pbtn, .copy, #foot, #testbar { display:none !important; } body { background:#fff; } header { border-radius:0; } .days { display:block !important; } }
   .test { background:#fef3c7; color:#92400e; font-size:12px; font-weight:600; padding:6px 18px; text-align:center; }
 </style>
 </head>
@@ -81,7 +108,7 @@ var API = 'https://script.google.com/macros/s/AKfycbzRTpOPLvYssCz0lonoAjaWrVky5M
 // 거래처 구분: 링크의 ?t=토큰, 없으면 이 폰에 저장된 토큰, 그것도 없으면 4자리 코드 입력(채팅방 메뉴 링크는 모두 같은 주소)
 var P = new URLSearchParams(location.search), T = P.get('t') || localStorage.getItem('qty_t') || '', TEST = P.get('test') === '1';
 if (P.get('t')) localStorage.setItem('qty_t', P.get('t'));
-var W = '일월화수목금토', data = null, 저장중 = false, 지난 = false;
+var W = '일월화수목금토', data = null, 저장중 = false, 지난 = false, 정산 = P.get('v') === 'bill', 정산월 = '';
 function 캐시키() { return 'qty_' + T + (지난 ? '_prev' : ''); }
 var $ = function(id) { return document.getElementById(id); };
 function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
@@ -114,7 +141,7 @@ function 그리기(d) {
   d.품목.forEach(function(p, i) { var s = el('span', '', m + '월 ' + (d.품목.length > 1 ? p + ' ' : '합계 ')); s.appendChild(el('b', '', 수(d.합계[i]) + '개')); tot.appendChild(s); });
   h.appendChild(tot);
   var tabs = el('div', 'tabs');
-  [['지난달', true], ['이번 달', false]].forEach(function(x) { var b = el('button', 지난 === x[1] ? 'on' : '', x[0]); b.onclick = function() { 달바꾸기(x[1]); }; tabs.appendChild(b); });
+  탭달기(tabs);
   h.appendChild(tabs);
   var sw = el('div', 'switch', '다른 거래처 코드로 열기'); sw.onclick = 코드다시; h.appendChild(sw);
   $('foot').classList.toggle('hide', 지난);
@@ -178,9 +205,94 @@ function 그리기목록(날들, 앞) {
   if (앞) list.insertBefore(묶음, 앞); else list.appendChild(묶음);
 }
 function 달바꾸기(p) {
-  if (p === 지난) return;
+  if (p === 지난 && !정산) return;
   if (바뀐것().length && !confirm('저장하지 않은 수량이 있어요. 그냥 넘어갈까요?')) return;
-  지난 = p; 열기();
+  정산 = false; 지난 = p; 열기();
+}
+function 탭달기(tabs) {
+  [['지난달', true], ['이번 달', false]].forEach(function(x) { var b = el('button', !정산 && 지난 === x[1] ? 'on' : '', x[0]); b.onclick = function() { 달바꾸기(x[1]); }; tabs.appendChild(b); });
+  var b = el('button', 정산 ? 'on' : '', '정산서'); b.onclick = function() { if (정산) return; if (바뀐것().length && !confirm('저장하지 않은 수량이 있어요. 그냥 넘어갈까요?')) return; 정산 = true; 열기(); }; tabs.appendChild(b);
+}
+
+// ---- 정산서 탭: 그 달 수량×단가·반품·세액·합계, 주별 수량(누르면 날짜별) ----
+function 정산열기(ym) {
+  $('foot').classList.add('hide');
+  if (ym !== undefined) 정산월 = ym;
+  var 키 = 'qty_bill_' + T + '_' + 정산월, 저장본 = localStorage.getItem(키);
+  if (저장본) try { 정산그리기(JSON.parse(저장본)); } catch (e) { 저장본 = null; }
+  if (!저장본) { $('list').innerHTML = ''; $('list').appendChild(el('div', 'msg', '정산서 불러오는 중…')); }
+  bar(30);
+  fetch(API + '?bill=1&t=' + encodeURIComponent(T) + (정산월 ? '&m=' + 정산월 : '')).then(function(r) { return r.json(); }).then(function(d) {
+    bar(100);
+    if (!정산) return;
+    if (!d.ok) {
+      if (!P.get('t') && /링크/.test(d.오류 || '')) { 코드다시(); return; }
+      $('list').innerHTML = ''; $('list').appendChild(el('div', 'msg', d.오류 || '불러오지 못했어요.')); return;
+    }
+    localStorage.setItem('qty_bill_' + T + '_' + 정산월, JSON.stringify(d));
+    정산그리기(d);
+  }).catch(function() { bar(100); if (!저장본) $('list').innerHTML = '<div class="msg">인터넷 연결을 확인해 주세요.</div>'; });
+}
+function 원(v) { return Number(v).toLocaleString(); }
+function 정산그리기(d) {
+  if (d.시험 && !TEST) { TEST = true; $('testbar').innerHTML = '<div class="test">시험 화면 — 저장해도 실제 수량표는 바뀌지 않아요</div>'; }
+  var y = Number(d.달.slice(0, 4)), m = Number(d.달.slice(5, 7)), 말일 = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  var h = $('head'); h.innerHTML = '';
+  h.appendChild(el('div', 'brand', 'WASH & NEW 정산서'));
+  h.appendChild(el('div', 'name', d.거래처));
+  h.appendChild(el('div', 'sub', d.품목.map(function(p) { return p.이름 + ' · 개당 ' + 원(p.단가) + '원'; }).join(' / ')));
+  var tabs = el('div', 'tabs'); 탭달기(tabs); h.appendChild(tabs);
+  var sw = el('div', 'switch', '다른 거래처 코드로 열기'); sw.onclick = 코드다시; h.appendChild(sw);
+  var list = $('list'); list.innerHTML = '';
+
+  var c1 = el('div', 'bill'), mon = el('div', 'mon'); mon.appendChild(el('span', '', y + '년 ' + m + '월 정산'));
+  if (d.달들.length > 1) {
+    var sel = el('select'); d.달들.forEach(function(x) { var o = el('option', '', Number(x.slice(5, 7)) + '월'); o.value = x; if (x === d.달) o.selected = true; sel.appendChild(o); });
+    sel.onchange = function() { 정산열기(this.value); }; mon.appendChild(sel);
+  }
+  c1.appendChild(mon);
+  var big = el('div', 'big', 원(d.합계)); big.appendChild(el('small', '', '원')); c1.appendChild(big);
+  c1.appendChild(el('div', 'vat', (d.세액있음 ? '부가세 포함' : '세액 없음') + ' · ' + m + '/1 ~ ' + m + '/' + 말일));
+  var tb = el('table');
+  function 줄(a, b, cls) { var tr = el('tr', cls || ''); tr.appendChild(el('td', '', a)); tr.appendChild(el('td', '', b)); tb.appendChild(tr); }
+  d.품목.forEach(function(p) { 줄(p.이름 + ' ' + 원(p.수량) + '개 × ' + 원(p.단가) + '원', 원(p.공급가)); });
+  if (d.반품) 줄('불량 반품 ' + 원(d.반품.수량) + '개 × ' + 원(d.반품.단가) + '원', 원(d.반품.공급가), 'minus');
+  if (d.세액있음) 줄('세액 (10%)', 원(d.세액));
+  줄('청구 금액', 원(d.합계) + '원', 'sum');
+  c1.appendChild(tb); list.appendChild(c1);
+
+  var c2 = el('div', 'bill'), h4 = el('h4', '', '주별 수량'); h4.appendChild(el('small', '', '누르면 날짜별로 펼쳐져요')); c2.appendChild(h4);
+  var 주 = [], 현재 = null;
+  d.날.forEach(function(x) { var mk = 월요일(x.키); if (!현재 || 현재.mk !== mk) { 현재 = { mk: mk, 날: [] }; 주.push(현재); } 현재.날.push(x); });
+  var 여러 = d.품목.length > 1;
+  function 이름짧게(p) { return /유아/.test(p) ? '유아식판' : /수저/.test(p) ? '수저' : '식판'; }
+  주.forEach(function(w) {
+    var 합 = d.품목.map(function(p, i) { return w.날.reduce(function(s, x) { return s + (x.값[i] || 0); }, 0); });
+    var row = el('div', 'wk'); row.appendChild(el('span', '', md(w.날[0].키) + ' ~ ' + md(w.날[w.날.length - 1].키)));
+    row.appendChild(el('b', '', 합.map(function(v, i) { return (여러 ? 이름짧게(d.품목[i].이름) + ' ' : '') + 원(v) + '개'; }).join(' · ')));
+    var days = el('div', 'days'); days.style.display = 'none';
+    w.날.forEach(function(x) {
+      var wd = 요일(x.키), 없음 = !x.값.some(function(v) { return v > 0; });
+      var r = el('div', (wd === 6 ? 'sat' : wd === 0 || 공휴일[x.키] ? 'sun' : '') + (없음 ? ' zero' : ''));
+      r.appendChild(el('span', '', md(x.키) + ' (' + W[wd] + ')' + (공휴일[x.키] ? ' ' + 공휴일[x.키] : '')));
+      r.appendChild(el('b', '', 없음 ? '안 씀' : x.값.map(function(v, i) { return (여러 ? 이름짧게(d.품목[i].이름) + ' ' : '') + 원(v) + '개'; }).join(' · ')));
+      days.appendChild(r);
+    });
+    row.onclick = function() { var 열림 = days.style.display === 'none'; days.style.display = 열림 ? 'block' : 'none'; row.classList.toggle('open', 열림); };
+    c2.appendChild(row); c2.appendChild(days);
+  });
+  list.appendChild(c2);
+
+  var c3 = el('div', 'bill'); c3.appendChild(el('h4', '', '입금 계좌'));
+  if (d.계좌) {
+    c3.appendChild(el('div', 'acc', d.계좌));
+    var cp = el('span', 'copy', '계좌번호 복사');
+    cp.onclick = function() { var n = (d.계좌.match(/[0-9][0-9-]{7,}[0-9]/) || [d.계좌])[0]; (navigator.clipboard ? navigator.clipboard.writeText(n) : Promise.reject()).then(function() { toast('계좌번호를 복사했어요'); }, function() { toast(n); }); };
+    c3.appendChild(cp);
+  } else c3.appendChild(el('div', 'acc', '입금 계좌는 워시앤뉴로 문의해 주세요. ' + d.전화));
+  list.appendChild(c3);
+  var pb = el('button', 'pbtn', '인쇄 · PDF로 저장'); pb.onclick = function() { window.print(); }; list.appendChild(pb);
+  list.appendChild(el('div', 'bnote', '수량이나 금액이 다르면 채팅으로 말씀해 주세요. 전화 ' + d.전화));
 }
 function 날더(k, n) { var t = new Date(k + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
 function 바뀐것() { return [].slice.call(document.querySelectorAll('input.changed')).filter(function(i) { return i.value !== ''; }); }
@@ -263,9 +375,10 @@ function 코드화면(오류) {
   setTimeout(function() { inp.focus(); }, 50);
 }
 function 열기() {
+  if (정산) { 정산열기(); return; }
   var 저장본 = localStorage.getItem(캐시키());
   if (저장본) try { 그리기(JSON.parse(저장본)); } catch (e) { 저장본 = null; }
-  else if (data) { $('list').innerHTML = ''; $('list').appendChild(el('div', 'msg', '불러오는 중…')); [].forEach.call(document.querySelectorAll('.tabs button'), function(b, i) { b.classList.toggle('on', (i === 0) === 지난); }); $('foot').classList.toggle('hide', 지난); }
+  else if (data) { $('list').innerHTML = ''; $('list').appendChild(el('div', 'msg', '불러오는 중…')); [].forEach.call(document.querySelectorAll('.tabs button'), function(b, i) { b.classList.toggle('on', i < 2 && (i === 0) === 지난); }); $('foot').classList.toggle('hide', 지난); }
   불러오기(!!저장본);
 }
 </script>
