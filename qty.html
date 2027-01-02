@@ -91,6 +91,7 @@
   .copy, .pbtn { display:inline-block; margin-top:8px; background:var(--main-soft); color:var(--main-d); font-weight:800; font-size:13px; border-radius:9px; padding:7px 12px; cursor:pointer; height:auto; box-shadow:none; }
   .pbtn { display:block; width:100%; margin-top:12px; background:var(--main); color:#fff; font-size:15px; padding:13px; border-radius:12px; }
   .bnote { font-size:11.5px; color:var(--sub); text-align:center; margin-top:10px; line-height:1.5; }
+  .muted { font-size:12px; color:#888; text-align:center; margin:6px 0 0; }
   @media print { .tabs, .switch, .pbtn, .copy, #foot, #testbar { display:none !important; } body { background:#fff; } header { border-radius:0; } .days { display:block !important; } }
   .test { background:#fef3c7; color:#92400e; font-size:12px; font-weight:600; padding:6px 18px; text-align:center; }
 </style>
@@ -293,7 +294,15 @@ function 정산그리기(d) {
     c3.appendChild(cp);
   } else c3.appendChild(el('div', 'acc', '입금 계좌는 워시앤뉴로 문의해 주세요. ' + d.전화));
   list.appendChild(c3);
-  var pb = el('button', 'pbtn', '인쇄 · PDF로 저장'); pb.onclick = function() { window.print(); }; list.appendChild(pb);
+  // 카카오톡 안 브라우저는 인쇄가 안 됨 → 크롬·사파리로 열어서 인쇄 (2027-01-02)
+  var 카톡 = /KAKAOTALK/i.test(navigator.userAgent);
+  var pb = el('button', 'pbtn', 카톡 ? '인쇄 · PDF로 저장 (다른 브라우저로 열기)' : '인쇄 · PDF로 저장');
+  pb.onclick = function() {
+    if (카톡) { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); return; }
+    try { window.print(); } catch (e) { alert('이 화면에서는 인쇄가 안 돼요. 크롬이나 사파리에서 열어 주세요.'); }
+  };
+  list.appendChild(pb);
+  if (카톡) list.appendChild(el('div', 'muted', '카카오톡 안에서는 인쇄가 안 돼서 크롬·사파리로 열어요. 열린 화면에서 버튼을 한 번 더 누르면 PDF로 저장할 수 있어요.'));
   list.appendChild(el('div', 'bnote', '수량이나 금액이 다르면 채팅으로 말씀해 주세요. 전화 ' + d.전화));
 }
 function 날더(k, n) { var t = new Date(k + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
